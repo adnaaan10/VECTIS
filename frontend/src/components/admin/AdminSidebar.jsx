@@ -6,6 +6,7 @@ import {
     Package,
     Layers,
     Tag,
+    Ruler,
     Boxes,
     ShoppingCart,
     Undo2,
@@ -22,8 +23,9 @@ import { useAuth } from "../../context/AuthContext";
 
 const NAV = [
     { label: "Products", to: "/admin/products", icon: Package, enabled: false },
-    { label: "Categories", to: "/admin/categories", icon: Layers, enabled: false },
-    { label: "Brands", to: "/admin/brands", icon: Tag, enabled: false },
+    { label: "Categories", to: "/admin/categories", icon: Layers, enabled: true },
+    { label: "Brands", to: "/admin/brands", icon: Tag, enabled: true },
+    { label: "Sizes", to: "/admin/sizes", icon: Ruler, enabled: true },
     { label: "Variants", to: "/admin/variants", icon: Boxes, enabled: false },
     { label: "Orders", to: "/admin/orders", icon: ShoppingCart, enabled: false },
     { label: "Returns & Refunds", to: "/admin/returns", icon: Undo2, enabled: false },

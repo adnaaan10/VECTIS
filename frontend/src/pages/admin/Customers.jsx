@@ -258,6 +258,7 @@ const Customers = () => {
                             totalPages={totalPages}
                             count={count}
                             pageSize={PAGE_SIZE}
+                            label="customers"
                             onChange={(newPage) => {
                                 if (
                                     newPage >= 1 &&

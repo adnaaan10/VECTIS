@@ -17,6 +17,9 @@ import ChangeEmailPage from "../pages/user/ChangeEmailPage";
 
 import ProtectedAdminRoute from "../components/common/ProtectedAdminRoute";
 import Customers from "../pages/admin/Customers";
+import BrandsPage from "../pages/admin/catalog/BrandsPage";
+import CategoriesPage from "../pages/admin/catalog/CategoriesPage";
+import SizesPage from "../pages/admin/catalog/SizesPage";
 
 function AppRouter() {
     return (
@@ -46,6 +49,9 @@ function AppRouter() {
                             element={<Navigate to="customers" replace />}
                         />
                         <Route path="customers" element={<Customers />} />
+                        <Route path="brands" element={<BrandsPage />} />
+                        <Route path="categories" element={<CategoriesPage />} />
+                        <Route path="sizes" element={<SizesPage />} />
                     </Route>
                 </Route>
             </Routes>

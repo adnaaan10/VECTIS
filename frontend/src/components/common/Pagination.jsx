@@ -38,6 +38,7 @@ const Pagination = ({
     count,
     pageSize = 10,
     onChange,
+    label,
 }) => {
 
     if (!count || totalPages <= 0) return null;
@@ -75,7 +76,7 @@ const Pagination = ({
                     {count}
                 </span>
 
-                {" "}customers
+                {" "}{label}
 
             </p>
 

@@ -81,7 +81,7 @@ const AdminHeader = ({ onMenuClick }) => {
 
 
     return (
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-gray-200 bg-white px-4 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-17 items-center justify-between gap-4 border-b border-gray-200 bg-white px-4 lg:px-8">
 
             {/* Left section */}
             <div className="flex min-w-0 items-center gap-3">
