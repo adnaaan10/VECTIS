@@ -39,8 +39,6 @@ def generate_password_reset_link(user):
             "token": reset_token
         })
 
-        print("Reset_Token:=== ", reset_token)
-
         reset_link = (
             f"{settings.FRONTEND_URL}/reset-password"
             f"?{query_string}"

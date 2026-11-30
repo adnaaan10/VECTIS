@@ -1,5 +1,6 @@
 
 import AccountSidebar from "./AccountSidebar";
+import Breadcrumbs from "../../common/Breadcrumbs";
 
 const AccountLayout = ({
     breadcrumb,
@@ -14,18 +15,13 @@ const AccountLayout = ({
             <section className="border-b border-gray-200 bg-white px-6 py-8 lg:px-10">
                 <div className="mx-auto max-w-7xl">
 
-                    {/* Breadcrumb */}
-                    <div className="mb-6 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-gray-500">
-                        <span>Home</span>
-                        <span>/</span>
-                        <span>My Account</span>
-                        {breadcrumb && (
-                            <>
-                                <span>/</span>
-                                <span className="text-black">{breadcrumb}</span>
-                            </>
-                        )}
-                    </div>
+                    <Breadcrumbs
+                        items={[
+                            { label: "Home", to: "/" },
+                            { label: "My Account", to: "/account/profile" },
+                            ...(breadcrumb ? [{ label: breadcrumb }] : []),
+                        ]}
+                    />
 
                     <h1 className="font-heading text-4xl font-bold uppercase tracking-tight md:text-5xl">
                         My Account

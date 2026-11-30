@@ -20,6 +20,13 @@ import Customers from "../pages/admin/Customers";
 import BrandsPage from "../pages/admin/catalog/BrandsPage";
 import CategoriesPage from "../pages/admin/catalog/CategoriesPage";
 import SizesPage from "../pages/admin/catalog/SizesPage";
+import ProductsPage from "../pages/admin/products/ProductsPage";
+import ProductManagementPage from "../pages/admin/products/ProductManagementPage";
+import CustomerBrandsPage from "../pages/user/BrandsPage";
+import NewArrivalsPage from "../pages/user/NewArrivalsPage";
+import CustomerProductsPage from "../pages/user/ProductsPage";
+import ProductDetailPage from "../pages/user/ProductDetailPage";
+import CustomerCategoriesPage from "../pages/user/CategoriesPage";
 
 function AppRouter() {
     return (
@@ -35,6 +42,11 @@ function AppRouter() {
                 {/* Customer routes */}
                 <Route element={<UserLayout />}>
                     <Route path="/" element={<HomePage />} />
+                    <Route path="/brands" element={<CustomerBrandsPage />} />
+                    <Route path="/boots" element={<CustomerProductsPage/>} />
+                    <Route path="/categories" element={<CustomerCategoriesPage />} />
+                    <Route path="/new-arrivals" element={<NewArrivalsPage />} />
+                    <Route path="/product/:productId" element={<ProductDetailPage />} />
                     <Route path="/account/profile" element={<ProfilePage/>}/>
                     <Route path="/account/addresses/" element={<AddressPage/>}/>
                     <Route path="/account/change-password/" element={<ChangePasswordPage/>}/>
@@ -52,6 +64,8 @@ function AppRouter() {
                         <Route path="brands" element={<BrandsPage />} />
                         <Route path="categories" element={<CategoriesPage />} />
                         <Route path="sizes" element={<SizesPage />} />
+                        <Route path="products" element={<ProductsPage/>} />
+                        <Route path="products/:productId/manage" element={<ProductManagementPage/>} />
                     </Route>
                 </Route>
             </Routes>

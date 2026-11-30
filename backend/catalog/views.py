@@ -1,14 +1,15 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import IsAdminUser,AllowAny
 from rest_framework.filters import SearchFilter,OrderingFilter
 from rest_framework.parsers import MultiPartParser,FormParser,JSONParser
 
 from .models import Brand,Category,Size
 from .serializers import (BrandSerializer,BrandStatusSerializer,
                           CategorySerializer,CategoryStatusSerializer,
-                          SizeSerializer,SizeStatusSerializer
+                          SizeSerializer,SizeStatusSerializer,
+                          PublicBrandSerializer,PublicCategorySerializer
                           )
 from .pagination import CatalogPagination
 
@@ -572,3 +573,17 @@ class SizeViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_200_OK
         )
+
+
+class PublicBrandViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = PublicBrandSerializer
+    permission_classes = [AllowAny]
+
+    queryset = Brand.objects.filter(is_active=True).order_by("name")
+
+
+class PublicCategoryViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = PublicCategorySerializer
+    permission_classes = [AllowAny]
+
+    queryset = Category.objects.filter(is_active=True).order_by("name")

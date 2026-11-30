@@ -7,24 +7,24 @@ import SmartImage from "./SmartImage";
 const ProductCard = ({ product }) => {
   const [liked, setLiked] = useState(false);
 
-  const {
-    brand,
-    name,
-    badge,
-    variant,
-    discount,
-    price,
-    oldPrice,
-    image,
-    id,
-  } = product;
+  const brand = product.brand_name || product.brand;
+  const name = product.name;
+  const image = product.primary_image || product.image;
+  const price = product.selling_price ?? product.price;
+  const oldPrice = product.regular_price ?? product.oldPrice;
+  const discount = product.discount_percentage ?? product.discount;
+  const variant = product.model || product.variant;
+  const id = product.id;
+
+  const badge =
+    product.badge || (product.is_featured ? "Featured" : null);
 
   return (
-    <div className="group flex h-full flex-col overflow-hidden rounded-sm border border-gray-200 bg-white">
-
-      {/* Image area */}
+    <Link
+      to={`/product/${id}`}
+      className="group flex h-full flex-col overflow-hidden rounded-sm border border-gray-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:shadow-md"
+    >
       <div className="relative aspect-[4/5] w-full overflow-hidden bg-neutral-100">
-
         {badge && (
           <span className="absolute left-3 top-3 z-10 rounded-sm bg-black px-2 py-1 text-[9px] font-bold uppercase tracking-widest text-white">
             {badge}
@@ -33,7 +33,11 @@ const ProductCard = ({ product }) => {
 
         <button
           type="button"
-          onClick={() => setLiked((v) => !v)}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setLiked((v) => !v);
+          }}
           aria-label="Toggle wishlist"
           className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 transition-colors hover:text-black"
         >
@@ -52,9 +56,7 @@ const ProductCard = ({ product }) => {
         />
       </div>
 
-      {/* Product details */}
       <div className="flex flex-1 flex-col p-5">
-
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] font-semibold uppercase tracking-widest text-gray-500">
             {brand}
@@ -77,26 +79,22 @@ const ProductCard = ({ product }) => {
 
         <div className="mt-3 flex items-baseline gap-2">
           <span className="text-sm font-bold text-gray-900">
-            ${price}
+            ₹{price}
           </span>
 
           {oldPrice && (
             <span className="text-xs text-gray-400 line-through">
-              ${oldPrice}
+              ₹{oldPrice}
             </span>
           )}
         </div>
 
-        <Link
-          to={`/product/${id}`}
-          className="mt-auto flex w-full items-center justify-center gap-2 rounded-sm bg-black py-3 text-[11px] font-bold uppercase tracking-widest text-white transition-colors hover:bg-gray-800"
-        >
+        <div className="mt-auto flex w-full items-center justify-center gap-2 rounded-sm bg-black py-3 text-[11px] font-bold uppercase tracking-widest text-white transition-colors group-hover:bg-gray-800">
           View Product
           <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
-
+        </div>
       </div>
-    </div>
+    </Link>
   );
 };
 

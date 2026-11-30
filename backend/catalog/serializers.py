@@ -313,3 +313,61 @@ class SizeStatusSerializer(serializers.ModelSerializer):
     class Meta:
         model = Size
         fields = ["is_active"]   
+
+
+
+
+class PublicBrandSerializer(serializers.ModelSerializer):
+    logo_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Brand
+        fields = [
+            "id",
+            "name",
+            "logo_url",
+            "description",
+        ]
+
+    def get_logo_url(self, obj):
+        if not obj.logo_public_id:
+            return None
+
+        return cloudinary.utils.cloudinary_url(
+            obj.logo_public_id,
+            secure=True
+        )[0]
+
+
+class PublicCategorySerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Category
+        fields = [
+            "id",
+            "name",
+            "code",
+            "image_url",
+            "description",
+        ]
+
+    def get_image_url(self, obj):
+        if not obj.image_public_id:
+            return None
+
+        return cloudinary.utils.cloudinary_url(
+            obj.image_public_id,
+            secure=True
+        )[0]
+
+
+
+class PublicSizeSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Size
+        fields = [
+            "id",
+            "size_uk",
+        ]
