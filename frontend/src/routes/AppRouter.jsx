@@ -27,6 +27,9 @@ import NewArrivalsPage from "../pages/user/NewArrivalsPage";
 import CustomerProductsPage from "../pages/user/ProductsPage";
 import ProductDetailPage from "../pages/user/ProductDetailPage";
 import CustomerCategoriesPage from "../pages/user/CategoriesPage";
+import CartPage from "../pages/user/CartPage";
+import WishlistPage from "../pages/user/WishlistPage";
+
 
 function AppRouter() {
     return (
@@ -47,6 +50,8 @@ function AppRouter() {
                     <Route path="/categories" element={<CustomerCategoriesPage />} />
                     <Route path="/new-arrivals" element={<NewArrivalsPage />} />
                     <Route path="/product/:productId" element={<ProductDetailPage />} />
+                    <Route path="/cart" element={<CartPage />} />
+                    <Route path="/wishlist" element={<WishlistPage />} />
                     <Route path="/account/profile" element={<ProfilePage/>}/>
                     <Route path="/account/addresses/" element={<AddressPage/>}/>
                     <Route path="/account/change-password/" element={<ChangePasswordPage/>}/>

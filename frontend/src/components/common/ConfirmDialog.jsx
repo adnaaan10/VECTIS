@@ -9,7 +9,7 @@ const ConfirmDialog = ({
     danger = true,
     busy = false,
     onCancel,
-    onConfirm,
+    onConfirm, 
 }) => {
 
     if (!open) return null;

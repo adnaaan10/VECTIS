@@ -3,21 +3,94 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Loader2,Heart} from "lucide-react";
 
+import { useAuth } from "../../context/AuthContext";
+import { useWishlist } from "../../context/WishlistContext";
+import wishlistService from "../../services/WishlistService/wishlistService";
+
 import { getPublicProductById } from "../../services/PublicCatalogService/publicCatalogService";
 import ProductImageZoom from "../../components/common/ProductImageZoom";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
+import cartService from "../../services/CartService/cartService";
+import { useCart } from "../../context/CartContext";
 
 const ProductDetailPage = () => {
     const { productId } = useParams();
+    const { fetchCart } = useCart();
+
+    const { user } = useAuth();
+
+    const {
+        wishlist,
+        setWishlist,
+        wishlistLoading,
+    } = useWishlist();
 
     const [product, setProduct] = useState(null);
+    const [quantity, setQuantity] = useState(1);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
     const [selectedImage, setSelectedImage] = useState(null);
     const [selectedColour, setSelectedColour] = useState(null);
     const [selectedVariant, setSelectedVariant] = useState(null);
-    const [isWishlisted, setIsWishlisted] = useState(false);
+
+    const [addingToCart, setAddingToCart] = useState(false);
+    const [cartMessage, setCartMessage] = useState("");
+    const [cartError, setCartError] = useState("");
+
+    const [wishlistLoadingAction, setWishlistLoadingAction] = useState(false);
+    const [wishlistError, setWishlistError] = useState("");
+
+    const wishlistItem = wishlist?.items?.find(
+        (item) => item.product.id === productId
+    );
+
+    const isWishlisted = Boolean(wishlistItem);
+
+    const handleAddToCart = async () => {
+        if (!selectedVariant) return;
+
+        try {
+            setAddingToCart(true);
+            setCartMessage("");
+            setCartError("");
+
+           await cartService.addCartItem(
+                selectedVariant.id,
+                quantity
+            );
+
+            await fetchCart();
+
+            if (isWishlisted) {
+                try {
+                    const updatedWishlist =
+                        await wishlistService.removeWishlistItem(
+                            wishlistItem.id
+                        );
+
+                    setWishlist(updatedWishlist);
+                } catch (err) {
+                    setWishlistError(
+                        "Product added to cart, but could not be removed from wishlist."
+                    );
+                }
+            }
+
+            setCartMessage("Product added to your cart.");
+        } catch (err) {
+            if (err.response?.status === 401) {
+                setCartError("Please log in to add products to your cart.");
+            } else {
+                setCartError(
+                    err.response?.data?.detail ||
+                    "Unable to add this product to your cart."
+                );
+            }
+        } finally {
+            setAddingToCart(false);
+        }
+    };
 
     useEffect(() => {
         const fetchProduct = async () => {
@@ -44,6 +117,44 @@ const ProductDetailPage = () => {
         setSelectedImage(null);
         fetchProduct();
     }, [productId]);
+
+    useEffect(() => {
+        if (!wishlistError) return;
+
+        const timer = setTimeout(() => {
+            setWishlistError("");
+        }, 3000);
+
+        return () => clearTimeout(timer);
+    }, [wishlistError]);
+
+
+    const handleWishlistToggle = async () => {
+        if (!user) {
+            setWishlistError("Please log in to save products.");
+            return;
+        }
+
+        if (wishlistLoadingAction || wishlistLoading) return;
+
+        try {
+            setWishlistLoadingAction(true);
+            setWishlistError("");
+
+            const updatedWishlist = isWishlisted
+                ? await wishlistService.removeWishlistItem(wishlistItem.id)
+                : await wishlistService.addWishlistItem(productId);
+
+            setWishlist(updatedWishlist);
+        } catch (err) {
+            setWishlistError(
+                err.response?.data?.detail ||
+                "Unable to update your wishlist."
+            );
+        } finally {
+            setWishlistLoadingAction(false);
+        }
+    };
 
     if (loading) {
         return (
@@ -147,13 +258,14 @@ const ProductDetailPage = () => {
 
                             <button
                                 type="button"
-                                onClick={() => setIsWishlisted((prev) => !prev)}
+                                onClick={handleWishlistToggle}
+                                disabled={wishlistLoadingAction || wishlistLoading}
                                 aria-label={
                                     isWishlisted
                                         ? "Remove from wishlist"
                                         : "Add to wishlist"
                                 }
-                                className="rounded-full border border-gray-200 p-3 transition hover:bg-gray-100"
+                                className="rounded-full border border-gray-200 p-3 transition hover:bg-gray-100 disabled:opacity-50"
                             >
                                 <Heart
                                     size={22}
@@ -165,6 +277,12 @@ const ProductDetailPage = () => {
                                 />
                             </button>
                         </div>
+
+                        {wishlistError && (
+                                <p className="mt-3 text-sm text-red-600">
+                                    {wishlistError}
+                                </p>
+                            )}
 
                         <p className="mt-3 text-sm text-gray-500">
                             {product.model}
@@ -212,6 +330,7 @@ const ProductDetailPage = () => {
                                             setSelectedColour(colour.id);
                                             setSelectedImage(null);
                                             setSelectedVariant(null);
+                                            setQuantity(1);
                                         }}
                                         title={colour.colour_name}
                                         aria-label={colour.colour_name}
@@ -238,7 +357,10 @@ const ProductDetailPage = () => {
                                         key={variant.id}
                                         type="button"
                                         disabled={!variant.is_available}
-                                        onClick={() => setSelectedVariant(variant)}
+                                        onClick={() => {
+                                            setSelectedVariant(variant);
+                                            setQuantity(1);
+                                        }}
                                         className={`rounded-lg border px-4 py-3 text-sm font-medium transition ${
                                             !variant.is_available
                                                 ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 line-through"
@@ -266,19 +388,73 @@ const ProductDetailPage = () => {
                             </div>
                         )}
 
+                        {/* Quantity Selection */}
+                        {selectedVariant && (
+                            <div className="mt-6">
+                                <h2 className="text-sm font-semibold">Quantity</h2>
+
+                                <div className="mt-3 flex items-center gap-4">
+                                    <button
+                                        type="button"
+                                        onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
+                                        disabled={quantity <= 1}
+                                        className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 disabled:cursor-not-allowed disabled:opacity-40"
+                                    >
+                                        −
+                                    </button>
+
+                                    <span className="w-6 text-center font-semibold">
+                                        {quantity}
+                                    </span>
+
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setQuantity((prev) =>
+                                                Math.min(
+                                                    10,
+                                                    selectedVariant.available_stock,
+                                                    prev + 1
+                                                )
+                                            )
+                                        }
+                                        disabled={
+                                            quantity >= 10 ||
+                                            quantity >= selectedVariant.available_stock
+                                        }
+                                        className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 disabled:cursor-not-allowed disabled:opacity-40"
+                                    >
+                                        +
+                                    </button>
+                                </div>
+
+                                <p className="mt-2 text-xs text-gray-500">
+                                    Maximum 10 pairs per order.
+                                </p>
+                            </div>
+                        )}
+
                         {/* Add to Cart */}
                         <button
                             type="button"
-                            disabled={!selectedVariant}
-                            onClick={() => {
-                                if (!selectedVariant) return;
-
-                                console.log("Selected Variant:", selectedVariant.id);
-                            }}
+                            disabled={
+                                !selectedVariant ||
+                                addingToCart ||
+                                quantity > selectedVariant.available_stock
+                            }
+                            onClick={handleAddToCart}
                             className="mt-8 w-full rounded-full bg-black px-6 py-4 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300"
                         >
-                            Add to Cart
+                            {addingToCart ? "Adding..." : "Add to Cart"}
                         </button>
+
+                        {cartMessage && (
+                            <p className="mt-3 text-sm text-green-700">{cartMessage}</p>
+                        )}
+
+                        {cartError && (
+                            <p className="mt-3 text-sm text-red-600">{cartError}</p>
+                        )}
 
                         {/* Product Description */}
                         {product.description && (

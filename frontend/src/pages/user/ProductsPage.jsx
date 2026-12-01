@@ -19,7 +19,7 @@ const PAGE_SIZE = 9;
 
 const ProductsPage = () => {
     const [searchParams] = useSearchParams();
-    const [search, setSearch] = useState("");
+    const [search, setSearch] = useState(searchParams.get("search") || "");
     const [debouncedSearch, setDebouncedSearch] = useState("");
 
     const [products, setProducts] = useState([]);
@@ -42,9 +42,11 @@ const ProductsPage = () => {
     useEffect(() => {
         const categoryFromUrl = searchParams.get("category") || "";
         const brandFromUrl = searchParams.get("brand") || "";
+        const searchFromUrl = searchParams.get("search") || "";
 
         setSelectedCategory(categoryFromUrl);
         setSelectedBrand(brandFromUrl);
+        setSearch(searchFromUrl);
     }, [searchParams]);
 
     // Debounce search input

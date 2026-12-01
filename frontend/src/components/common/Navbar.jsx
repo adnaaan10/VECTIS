@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate  } from "react-router-dom";
 import { Search, Heart, ShoppingBag, User, Menu, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { useCart } from "../../context/CartContext";
+import { useWishlist } from "../../context/WishlistContext";
 
 const links = [
   { label: "Home", to: "/" },
@@ -11,10 +13,30 @@ const links = [
 ];
 
 const Navbar = () => {
-  const [open, setOpen] = useState(false);
-  const { pathname } = useLocation();
+    const [open, setOpen] = useState(false);
+    const { pathname } = useLocation();
 
-  const {user,logout} = useAuth();
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
+
+    const {user} = useAuth();
+    const { cartCount } = useCart();
+    const { wishlistCount } = useWishlist();
+    const navigate = useNavigate();
+
+    const handleSearch = (event) => {
+      event.preventDefault();
+
+      const query = searchQuery.trim();
+
+      if (!query) return;
+
+      navigate(`/boots?search=${encodeURIComponent(query)}`);
+
+      setSearchOpen(false);
+      setSearchQuery("");
+      setOpen(false);
+    };
 
   return (
     <header className="sticky top-0 z-50 border-b border-gray-200 bg-white">
@@ -44,14 +66,43 @@ const Navbar = () => {
 
         {/* Right icons */}
         <div className="flex items-center gap-4 text-gray-700">
-            <button aria-label="Search" className="hover:text-black"><Search className="h-5 w-5" /></button>
-            <button aria-label="Wishlist" className="hover:text-black"><Heart className="h-5 w-5" /></button>
-            <button aria-label="Cart" className="relative hover:text-black">
-            <ShoppingBag className="h-5 w-5" />
-            <span className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-black text-[9px] font-bold text-white">
-                0
-            </span>
+            <button
+                type="button"
+                aria-label="Open search"
+                onClick={() => setSearchOpen((value) => !value)}
+                className="hover:text-black"
+            >
+                {searchOpen ? (
+                    <X className="h-5 w-5" />
+                ) : (
+                    <Search className="h-5 w-5" />
+                )}
             </button>
+            <Link
+                to="/wishlist"
+                aria-label="Wishlist"
+                className="relative hover:text-black"
+            >
+                <Heart className="h-5 w-5" />
+
+                {wishlistCount > 0 && (
+                    <span className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-black text-[9px] font-bold text-white">
+                        {wishlistCount > 99 ? "99+" : wishlistCount}
+                    </span>
+                )}
+            </Link>
+            <Link
+                to="/cart"
+                aria-label="Cart"
+                className="relative hover:text-black"
+            >
+                <ShoppingBag className="h-5 w-5" />
+                {cartCount > 0 && (
+                    <span className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-black text-[9px] font-bold text-white">
+                        {cartCount > 99 ? "99+" : cartCount}
+                    </span>
+                )}
+              </Link>
             {user ? (
                 <Link
                     to="/account/profile"
@@ -83,6 +134,32 @@ const Navbar = () => {
           </button>
         </div>
       </div>
+
+      {searchOpen && (
+            <form
+                onSubmit={handleSearch}
+                className="border-t border-gray-200 px-6 py-4 lg:px-10"
+            >
+                <div className="mx-auto flex max-w-3xl gap-3">
+                    <input
+                        type="text"
+                        autoFocus
+                        value={searchQuery}
+                        onChange={(event) => setSearchQuery(event.target.value)}
+                        placeholder="Search boots or brands..."
+                        className="min-w-0 flex-1 border-b border-gray-300 py-2 text-sm outline-none focus:border-black"
+                    />
+
+                    <button
+                        type="submit"
+                        disabled={!searchQuery.trim()}
+                        className="bg-black px-5 py-2 text-xs font-bold uppercase tracking-widest text-white disabled:opacity-40"
+                    >
+                        Search
+                    </button>
+                </div>
+            </form>
+        )}
 
       {/* Mobile menu */}
       {open && (

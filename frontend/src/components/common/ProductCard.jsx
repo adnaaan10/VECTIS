@@ -1,11 +1,14 @@
 
-import { useState } from "react";
+import { useState,useEffect  } from "react";
 import { Link } from "react-router-dom";
 import { Heart, ArrowRight } from "lucide-react";
 import SmartImage from "./SmartImage";
 
+import { useWishlist } from "../../context/WishlistContext";
+import { useAuth } from "../../context/AuthContext";
+import wishlistService from "../../services/WishlistService/wishlistService";
+
 const ProductCard = ({ product }) => {
-  const [liked, setLiked] = useState(false);
 
   const brand = product.brand_name || product.brand;
   const name = product.name;
@@ -18,6 +21,63 @@ const ProductCard = ({ product }) => {
 
   const badge =
     product.badge || (product.is_featured ? "Featured" : null);
+
+
+  const { user } = useAuth();
+  const { wishlist, setWishlist, wishlistLoading, fetchWishlist } = useWishlist();
+
+  const [actionLoading, setActionLoading] = useState(false);
+  const [wishlistError, setWishlistError] = useState("");
+
+  const wishlistItem = wishlist?.items?.find(
+    (item) => item.product.id === product.id
+  );
+
+  const liked = Boolean(wishlistItem);
+
+  useEffect(() => {
+    if (!wishlistError) return;
+
+    const timer = setTimeout(() => {
+      setWishlistError("");
+    }, 3000);
+
+    return () => clearTimeout(timer);
+  }, [wishlistError]);
+
+
+  const handleWishlistToggle = async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (!user) {
+        setWishlistError("Please log in to save products.");
+        return;
+    }
+
+    if (actionLoading || wishlistLoading) return;
+
+    try {
+        setActionLoading(true);
+        setWishlistError("");
+
+        if (liked) {
+            await wishlistService.removeWishlistItem(wishlistItem.id);
+        } else {
+            await wishlistService.addWishlistItem(product.id);
+        }
+
+        await fetchWishlist();
+
+    } catch (err) {
+        setWishlistError(
+            err.response?.data?.detail ||
+            "Unable to update your wishlist."
+        );
+    } finally {
+        setActionLoading(false);
+    }
+  };
 
   return (
     <Link
@@ -33,13 +93,10 @@ const ProductCard = ({ product }) => {
 
         <button
           type="button"
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            setLiked((v) => !v);
-          }}
-          aria-label="Toggle wishlist"
-          className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 transition-colors hover:text-black"
+          onClick={handleWishlistToggle}
+          disabled={actionLoading || wishlistLoading}
+          aria-label={liked ? "Remove from wishlist" : "Add to wishlist"}
+          className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 transition-colors hover:text-black disabled:opacity-50"
         >
           <Heart
             className={`h-4 w-4 ${
@@ -47,6 +104,12 @@ const ProductCard = ({ product }) => {
             }`}
           />
         </button>
+
+        {wishlistError && (
+          <p className="absolute right-3 top-12 z-10 max-w-48 bg-white px-3 py-2 text-xs text-red-600 shadow">
+            {wishlistError}
+          </p>
+        )}
 
         <SmartImage
           src={image}
