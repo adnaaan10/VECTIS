@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState,useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "react-toastify";
@@ -8,7 +8,7 @@ import AuthLayout from "../../layouts/AuthLayout";
 import PasswordInput from "../../components/common/PasswordInput";
 import Button from "../../components/common/Button";
 import authBgImage from "../../assets/images/auth-bg.jpeg";
-import { resetPassword } from "../../services/auth/authService";
+import { resetPassword,validatePasswordResetToken } from "../../services/auth/authService";
 
 const ResetPassword = () => {
 
@@ -25,6 +25,7 @@ const ResetPassword = () => {
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(false);
     const [submitted, setSubmitted] = useState(false);
+    const [tokenStatus,setTokenStatus] = useState("loading");
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -46,7 +47,7 @@ const ResetPassword = () => {
         setErrors({});
 
         if (!token) {
-            toast.error("Invalid or missing password reset link.");
+            setTokenStatus("invalid");
             return;
         }
 
@@ -82,7 +83,12 @@ const ResetPassword = () => {
                 token: errorData?.token?.[0] || "",
             };
 
-            const hasFieldErrors = Object.values(backendErrors).some(Boolean);
+            const hasFieldErrors = Boolean(backendErrors.new_password) || Boolean(backendErrors.confirm_password);
+
+            if (backendErrors.token) {
+                setTokenStatus("invalid");
+                return;
+            }
 
             if (hasFieldErrors) {
                 setErrors(backendErrors);
@@ -99,17 +105,66 @@ const ResetPassword = () => {
         }
     };
 
+    useEffect(()=>{
+
+        let isMounted = true;
+
+        if(!token){
+            setTokenStatus("invalid");
+        }
+        else{
+
+            const validate = async()=>{
+
+                try{
+
+                const response = await validatePasswordResetToken(token);
+
+                if (response.valid && isMounted){
+                    setTokenStatus("valid");
+                }else{
+                    if (isMounted){
+                        setTokenStatus("invalid");
+                    }
+                    
+                }
+                }
+                catch (error){
+                    if(isMounted){
+                        setTokenStatus("invalid");
+                    }
+                    
+                    
+                }
+
+            }
+
+            validate();
+        }
+
+        return()=>{
+            isMounted=false;
+        }
+    },[token])
+
     return (
         <AuthLayout
             heading={
                 submitted
                     ? "PASSWORD RESET SUCCESSFUL"
-                    : "RESET YOUR PASSWORD"
-            }
+                    : tokenStatus === "loading" ?(
+                        "VALIDATING RESET LINK"
+                    ): tokenStatus === "invalid" ?(
+                        "INVALID RESET LINK"
+                    ): "RESET YOUR PASSWORD"}
             subheading={
                 submitted
                     ? "Your VECTIS account password has been updated."
-                    : "Create a new password to regain access to your account."
+                    : tokenStatus === "loading" ?(
+                        "Please wait while we verify your link."
+                    ): tokenStatus === "invalid" ?(
+                        "This link is invalid, expired, or already used."
+                    ): "Create a new password to regain access to your account."
             }
             tagline="GET BACK IN THE GAME."
             description="Secure your VECTIS account and get ready to discover your next pair of football boots."
@@ -141,7 +196,12 @@ const ResetPassword = () => {
 
                 </div>
 
-            ) : !token ? (
+            ) : tokenStatus === "loading" ? (
+                <div className="py-10 text-center">
+                    <p className="text-sm  text-gray-600">VALIDATING PASSWORD RESET LINK</p>
+                </div>
+
+            ) :tokenStatus === "invalid" ? (
 
                 <div className="space-y-5 text-center">
 

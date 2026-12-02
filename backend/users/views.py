@@ -36,6 +36,7 @@ from .serializers import(
     UserProfileSerializer,
     AdminUserListSerializer,
     UpdateProfileSerializer,
+    ValidateResetPasswordTokenSerializer,
     )
 from .models import User,EmailOtp
 from .services.otp_service import create_otp_record, verify_otp, resend_otp
@@ -421,6 +422,22 @@ class ResetPasswordView(APIView):
             },
             status=status.HTTP_200_OK
         )
+
+
+class ValidResetPasswordTokenView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self,request):
+
+        serializer = ValidateResetPasswordTokenSerializer(data=request.data)
+
+        serializer.is_valid(raise_exception=True)
+
+        return Response({"valid":True,
+                         "message":"password reset link is valid"
+                         },status=status.HTTP_200_OK)
 
 
 @method_decorator(csrf_protect, name="dispatch")

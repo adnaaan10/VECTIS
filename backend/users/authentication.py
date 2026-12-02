@@ -1,7 +1,10 @@
 
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.authentication import CSRFCheck
-from rest_framework.exceptions import PermissionDenied,AuthenticationFailed
+from rest_framework.exceptions import PermissionDenied,AuthenticationFailed,ValidationError
+from rest_framework_simplejwt.exceptions import TokenError
+from .services.password_reset_service import PasswordResetToken
+from .models import User
 
 
 class CookieJWTAuthentication(JWTAuthentication):
@@ -54,3 +57,32 @@ class CookieJWTAuthentication(JWTAuthentication):
 
         if reason:
             raise PermissionDenied(f"CSRF Failed: {reason}")
+
+
+
+def validate_reset_token(token):
+
+    try:
+        token = PasswordResetToken(token)
+
+        user_id = token["user_id"]
+        reset_version = token["reset_version"]
+
+        user = User.objects.get(
+            id = user_id,
+            is_active = True
+        )
+
+        if reset_version != user.password_reset_version :
+            raise ValidationError({
+                    "token": "Invalid or expired password reset link."
+                }) 
+
+    except (TokenError, User.DoesNotExist, KeyError,TypeError):
+                raise ValidationError({
+                    "token": "Invalid or expired password reset link."
+                })
+
+
+    return user,reset_version
+

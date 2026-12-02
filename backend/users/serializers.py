@@ -19,9 +19,9 @@ from google.oauth2 import id_token
 
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework.exceptions import AuthenticationFailed
 from .services.password_reset_service import PasswordResetToken
+from .authentication import validate_reset_token
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -57,6 +57,17 @@ class UserSerializer(serializers.ModelSerializer):
                     ]
                 })
         return super().to_internal_value(data)
+
+    def validate_first_name(self,value):
+        value = value.strip()
+        
+        if not value or len(value) < 3:
+            raise serializers.ValidationError("First name must be at least 3 characters.")
+        
+        if not re.match(r'^[a-zA-Z]+$', value):
+            raise serializers.ValidationError("First name must contain only English letters.")
+        
+        return value
 
     def validate_phone(self,value):
          value = value.strip()
@@ -300,29 +311,22 @@ class ResetPasswordSerializer(serializers.Serializer):
                 "confirm_password": "Passwords do not match."
             })
 
-        try:
-            token = PasswordResetToken(attrs["token"])
+        token = attrs["token"]
 
-            user_id = token["user_id"]
-            reset_version = token["reset_version"]
-
-            user = User.objects.get(
-                id=user_id,
-                is_active=True
-            )
-
-            if reset_version != user.password_reset_version:
-                raise serializers.ValidationError({
-                    "token":"Invalid or expired password reset link."
-                })
-
-        except (TokenError, User.DoesNotExist, KeyError,TypeError):
-            raise serializers.ValidationError({
-                "token": "Invalid or expired password reset link."
-            })
+        user,reset_version = validate_reset_token(token)
 
         attrs["user"] = user
         attrs["reset_version"] = reset_version
+
+        return attrs
+
+
+class ValidateResetPasswordTokenSerializer(serializers.Serializer):
+
+    token = serializers.CharField(required=True)
+
+    def validate(self, attrs):
+        validate_reset_token(attrs["token"])
 
         return attrs
 

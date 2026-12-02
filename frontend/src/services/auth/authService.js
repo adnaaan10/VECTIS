@@ -60,6 +60,14 @@ export const resetPassword = async (data) => {
     return response.data;
 };
 
+export const validatePasswordResetToken = async (token) => {
+    const response = await api.post(
+        "/auth/reset-password/validate/",
+        {token}
+    )
+    return response.data
+}
+
 
 export const logoutUser = async () => {
     const response = await api.post(
