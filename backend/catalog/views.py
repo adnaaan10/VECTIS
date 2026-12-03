@@ -419,7 +419,7 @@ class CategoryViewSet(viewsets.ModelViewSet):
             if image is not None:
                 uploaded_image = upload_image(
                     image,
-                    folder="vectis/category",
+                    folder="vectis/categories",
                     transformation=[
                         {
                             "width": 500,
