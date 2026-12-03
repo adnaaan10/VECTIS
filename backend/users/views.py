@@ -10,7 +10,6 @@ from django.conf import settings
 from django.db.models import Q
 
 
-from django.utils import timezone
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.views import TokenRefreshView
@@ -27,6 +26,7 @@ from common.services.cloudinary_service import upload_image, delete_image
 from .serializers import AvatarUploadSerializer
 from rest_framework.parsers import MultiPartParser, FormParser
 import logging
+from rest_framework.throttling import ScopedRateThrottle
 
 from .serializers import(
     UserSerializer,
@@ -70,6 +70,8 @@ class RegisterUserView(CreateAPIView):
     serializer_class = UserSerializer
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "register"
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -101,6 +103,8 @@ class VerifyEmailView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "verify_otp"
 
     @transaction.atomic
     def post(self, request):
@@ -149,6 +153,8 @@ class ResendOTPView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "resend_otp"
 
     @transaction.atomic
     def post(self, request):
@@ -203,6 +209,8 @@ class LoginView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
 
     def post(self, request):
 
@@ -355,6 +363,8 @@ class ForgotPasswordView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "forgot_password"
 
     def post(self, request):
 
@@ -391,6 +401,8 @@ class ResetPasswordView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "reset_password"
 
     def post(self, request):
 

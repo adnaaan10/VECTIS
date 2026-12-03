@@ -79,12 +79,29 @@ cloudinary.config(
 
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": (
+    "DEFAULT_AUTHENTICATION_CLASSES": [
         "users.authentication.CookieJWTAuthentication",
-    ),
-    "DEFAULT_PERMISSION_CLASSES": (
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
-    ),
+    ],
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        # General API limits
+        "anon": "30/minute",
+        "user": "100/minute",
+
+        # Authentication limits
+        "login": "5/minute",
+        "register": "5/hour",
+        "verify_otp": "5/minute",
+        "resend_otp": "3/minute",
+        "forgot_password": "3/minute",
+        "reset_password": "5/minute",
+    },
 }
 
 
