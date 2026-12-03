@@ -102,6 +102,7 @@ REST_FRAMEWORK = {
         "forgot_password": "3/minute",
         "reset_password": "5/minute",
     },
+    "EXCEPTION_HANDLER": "config.exceptions.custom_exception_handler",
 }
 
 
