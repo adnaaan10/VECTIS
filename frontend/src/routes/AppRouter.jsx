@@ -29,6 +29,7 @@ import ProductDetailPage from "../pages/user/ProductDetailPage";
 import CustomerCategoriesPage from "../pages/user/CategoriesPage";
 import CartPage from "../pages/user/CartPage";
 import WishlistPage from "../pages/user/WishlistPage";
+import CouponPage from "../pages/admin/coupons/CouponsPage";
 
 
 function AppRouter() {
@@ -71,6 +72,7 @@ function AppRouter() {
                         <Route path="sizes" element={<SizesPage />} />
                         <Route path="products" element={<ProductsPage/>} />
                         <Route path="products/:productId/manage" element={<ProductManagementPage/>} />
+                        <Route path="coupons" element={<CouponPage/>} />
                     </Route>
                 </Route>
             </Routes>

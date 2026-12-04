@@ -29,7 +29,7 @@ const NAV = [
     { label: "Variants", to: "/admin/variants", icon: Boxes, enabled: false },
     { label: "Orders", to: "/admin/orders", icon: ShoppingCart, enabled: false },
     { label: "Returns & Refunds", to: "/admin/returns", icon: Undo2, enabled: false },
-    { label: "Coupons", to: "/admin/coupons", icon: Ticket, enabled: false },
+    { label: "Coupons", to: "/admin/coupons", icon: Ticket, enabled: true },
     { label: "Customers", to: "/admin/customers", icon: Users, enabled: true },
     { label: "Sales Analytics", to: "/admin/analytics", icon: BarChart3, enabled: false },
 ];
