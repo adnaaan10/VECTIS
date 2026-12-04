@@ -38,7 +38,7 @@ export const WishlistProvider = ({ children }) => {
     };
 
     useEffect(() => {
-        if (user) {
+        if (user?.role === "USER") {
             fetchWishlist().catch(() => {});
         } else {
             setWishlist(null);

@@ -38,7 +38,7 @@ export const CartProvider = ({ children }) => {
     };
 
     useEffect(() => {
-        if (user) {
+        if (user?.role === "USER") {
             fetchCart().catch(() => {});
         } else {
             setCart(null);
