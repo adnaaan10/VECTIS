@@ -30,6 +30,7 @@ import CustomerCategoriesPage from "../pages/user/CategoriesPage";
 import CartPage from "../pages/user/CartPage";
 import WishlistPage from "../pages/user/WishlistPage";
 import CouponPage from "../pages/admin/coupons/CouponsPage";
+import CheckoutPage from "../pages/user/CheckoutPage";
 
 
 function AppRouter() {
@@ -53,6 +54,7 @@ function AppRouter() {
                     <Route path="/product/:productId" element={<ProductDetailPage />} />
                     <Route path="/cart" element={<CartPage />} />
                     <Route path="/wishlist" element={<WishlistPage />} />
+                    <Route path="/checkout" element={<CheckoutPage />} />
                     <Route path="/account/profile" element={<ProfilePage/>}/>
                     <Route path="/account/addresses/" element={<AddressPage/>}/>
                     <Route path="/account/change-password/" element={<ChangePasswordPage/>}/>

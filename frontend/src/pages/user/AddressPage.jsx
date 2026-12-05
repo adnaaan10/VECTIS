@@ -1,10 +1,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
+import {toast} from "react-toastify";
 
 import AccountLayout from "../../components/user/profile/AccountLayout";
 import AddressList from "../../components/user/address/AddressList";
 import AddressForm from "../../components/user/address/AddressForm";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
 
 import {
     getAddresses,
@@ -49,6 +51,10 @@ const AddressPage = () => {
 
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [selectedAddress, setSelectedAddress] = useState(null);
+
+    const [selectedDeleteAddress,setSelectedDeleteAddress] = useState(null);
+    const [deleteDialogOpen,setDeleteDialogOpen] = useState(false);
+    const [deleting,setDeleting] = useState(false);
 
 
     // Fetch addresses
@@ -146,28 +152,41 @@ const AddressPage = () => {
 
 
     // Delete address
-    const handleDelete = async (address) => {
+    const handleDelete = (address) => {
+        setSelectedDeleteAddress(address);
+        setDeleteDialogOpen(true);
+    };
 
-        const confirmed = window.confirm(
-            "Are you sure you want to delete this address?"
-        );
+    const confirmDelete = async() =>{
+        if (!selectedDeleteAddress || deleting) return;
 
-        if (!confirmed) return;
+        try{
 
-        try {
+            setDeleting(true);
             setError("");
-            setSuccess("");
+            await deleteAddress(selectedDeleteAddress.id);
 
-            await deleteAddress(address.id);
-
-            setSuccess("Address deleted successfully.");
-
+            toast.success("address deleted successfully");
+            setSelectedDeleteAddress(null);
+            setDeleteDialogOpen(false);
             await fetchAddresses();
 
-        } catch (err) {
-            setError(getErrorMessage(err));
+        }catch(err){
+            const message = getErrorMessage();
+            setError(message);
+
+        }finally{
+            setDeleting(false);
         }
-    };
+          
+    }
+
+
+    const cancelDelete = () => {
+        if (deleting) return;
+        setSelectedDeleteAddress(null);
+        setDeleteDialogOpen(false);
+    }
 
 
     return (
@@ -255,6 +274,19 @@ const AddressPage = () => {
                     submitting={submitting}
                 />
             )}
+
+
+            <ConfirmDialog
+                open={deleteDialogOpen}
+                title="Delete Address"
+                message={`Are you sure you want to delete "${selectedDeleteAddress?.address_line_1}"?`}
+                confirmLabel="Delete"
+                danger={true}
+                busy={deleting}
+                onCancel={cancelDelete}
+                onConfirm={confirmDelete}
+            />
+
         </>
     );
 };

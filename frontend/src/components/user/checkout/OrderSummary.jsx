@@ -1,0 +1,162 @@
+
+const OrderSummary = ({
+    summary,
+    loading,
+    summaryError,
+    couponCode,
+    couponError,
+    appliedCoupon,
+    couponLoading,
+    onApplyCoupon,
+    onRemoveCoupon,
+    onCouponCodeChange
+}) => {
+    if (loading) {
+        return (
+            <div className="border border-gray-200 p-6">
+                <p className="text-sm text-gray-500">
+                    Loading order summary...
+                </p>
+            </div>
+        );
+    }
+
+
+    if (summaryError) {
+        return (
+            <div className="border border-red-200 p-6">
+                <p className="text-sm text-red-600">{summaryError}</p>
+            </div>
+        );
+    }
+
+
+    if (!summary) {
+        return (
+            <div className="border border-gray-200 p-6">
+                <p className="text-sm text-gray-500">
+                    Select a delivery address to view your order summary.
+                </p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="border border-gray-200 p-6">
+            <h2 className="mb-6 text-sm font-bold uppercase tracking-widest">
+                Order Summary
+            </h2>
+
+            <div className="space-y-4">
+                {summary.items.map((item) => (
+                    <div key={item.id} className="flex justify-between gap-4">
+                        <div>
+                            <p className="text-sm font-medium">
+                                {item.product_name}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                                Size: {item.size} · Qty: {item.quantity}
+                            </p>
+                        </div>
+
+                        <p className="text-sm font-medium">
+                            ₹{Number(item.item_subtotal).toFixed(2)}
+                        </p>
+                    </div>
+                ))}
+            </div>
+
+            <div className="my-6 border-t border-gray-200" />
+
+            {/* Coupon Section */}
+            <div>
+                <h3 className="mb-3 text-xs font-bold uppercase tracking-wider">
+                    Apply Coupon
+                </h3>
+
+                <div className="flex gap-2">
+                    <input
+                        type="text"
+                        value={couponCode}
+                        onChange={(e) => {
+                            onCouponCodeChange(e.target.value);
+                        }}
+                        placeholder="Enter coupon code"
+                        disabled={!!appliedCoupon || couponLoading}
+                        className="min-w-0 flex-1 border border-gray-300 px-3 py-3 text-xs uppercase outline-none focus:border-black disabled:bg-gray-100"
+                    />
+
+                    {appliedCoupon ? (
+                        <button
+                            type="button"
+                            onClick={onRemoveCoupon}
+                            disabled={couponLoading}
+                            className="bg-red-600 px-5 py-3 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-gray-400"
+                        >
+                            {couponLoading ? "Removing..." : "Remove"}
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={onApplyCoupon}
+                            disabled={couponLoading}
+                            className="bg-black px-5 py-3 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-400"
+                        >
+                            {couponLoading ? "Applying..." : "Apply"}
+                        </button>
+                    )}
+
+                </div>
+
+                {couponError && (
+                    <p className="mt-3 text-xs font-medium text-red-600">
+                        {couponError}
+                    </p>
+                )
+                }
+
+                {appliedCoupon && (
+                    <p className="mt-3 text-xs font-medium text-green-600">
+                        Coupon {appliedCoupon} applied successfully.
+                    </p>
+                    
+                )}
+
+            </div>
+
+            <div className="my-6 border-t border-gray-200" />
+
+            <div className="space-y-3 text-sm">
+                <div className="flex justify-between">
+                    <span className="text-gray-500">Subtotal</span>
+                    <span>₹{Number(summary.subtotal).toFixed(2)}</span>
+                </div>
+
+                <div className="flex justify-between">
+                    <span className="text-gray-500">Discount</span>
+                    <span className="text-green-600">
+                        -₹{Number(summary.discount).toFixed(2)}
+                    </span>
+                </div>
+
+                <div className="flex justify-between">
+                    <span className="text-gray-500">Shipping</span>
+                    <span>
+                        {Number(summary.shipping_charge) === 0
+                            ? "FREE"
+                            : `₹${Number(summary.shipping_charge).toFixed(2)}`}
+                    </span>
+                </div>
+            </div>
+
+            <div className="my-6 border-t border-gray-200" />
+
+            <div className="flex justify-between font-bold">
+                <span>Total</span>
+                <span>₹{Number(summary.total_amount).toFixed(2)}</span>
+            </div>
+        </div>
+    );
+};
+
+export default OrderSummary;

@@ -98,8 +98,6 @@ const Customers = () => {
 
             if (!silent) {
                 toast.error(message);
-            } else {
-                toast.error(message);
             }
         } finally {
             if (currentRequest === requestId.current) {

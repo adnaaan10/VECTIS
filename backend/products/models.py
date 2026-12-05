@@ -285,7 +285,8 @@ class ProductVariant(models.Model):
         max_digits=10,
         decimal_places=2,
         blank=True,
-        null=True
+        null=True,
+        default=None,
     )
 
     stock_quantity = models.PositiveIntegerField(default=0)

@@ -95,7 +95,8 @@ class CartItemSerializer(serializers.ModelSerializer):
     def get_item_subtotal(self, obj):
         price = (
             obj.variant.price_override
-            or obj.variant.product_colour.product.selling_price
+            if obj.variant.price_override is not None
+            else obj.variant.product_colour.product.selling_price
         )
 
         return price * obj.quantity
@@ -120,7 +121,8 @@ class CartSerializer(serializers.ModelSerializer):
         return sum(
             (
                 item.variant.price_override
-                or item.variant.product_colour.product.selling_price
+                if item.variant.price_override is not None
+                else item.variant.product_colour.product.selling_price
             ) * item.quantity
             for item in obj.items.all()
         )

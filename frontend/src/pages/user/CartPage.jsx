@@ -14,6 +14,7 @@ import { useCart } from "../../context/CartContext";
 import cartService from "../../services/CartService/cartService";
 import SmartImage from "../../components/common/SmartImage";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
+import Breadcrumbs from "../../components/common/Breadcrumbs";
 
 
 const CartPage = () => {
@@ -181,9 +182,12 @@ const CartPage = () => {
                 <div className="mb-10 flex flex-wrap items-end justify-between gap-4 border-b border-gray-200 pb-6">
 
                     <div>
-                        <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.25em] text-gray-500">
-                            VECTIS / SHOPPING
-                        </p>
+                        <Breadcrumbs
+                            items={[
+                                { label: "Home", to: "/" },
+                                { label: "cart" },
+                            ]}
+                        />
 
                         <h1 className="font-heading text-3xl font-bold uppercase tracking-tight text-gray-900 sm:text-4xl">
                             Your Cart
@@ -436,18 +440,17 @@ const CartPage = () => {
                                 </span>
                             </div>
 
-                            <button
-                                type="button"
-                                disabled
-                                className="flex w-full cursor-not-allowed items-center justify-center gap-3 bg-gray-300 py-4 text-xs font-bold uppercase tracking-widest text-gray-600"
+                            <Link
+                                to="/checkout"
+                                className="flex w-full items-center justify-center gap-3 bg-black py-4 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-gray-800"
                             >
                                 Proceed to Checkout
                                 <ArrowRight className="h-4 w-4" />
-                            </button>
+                            </Link>
 
                             <p className="mt-4 text-center text-[10px] leading-relaxed text-gray-400">
-                                Checkout will be available once the ordering
-                                functionality is implemented.
+                                Review your items, select your delivery address
+                                and apply available coupons at checkout.
                             </p>
 
                             <Link
