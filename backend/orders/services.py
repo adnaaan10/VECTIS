@@ -204,6 +204,7 @@ def calculate_order_amounts(user, cart_items, variants, coupon_code=None):
     coupon, discount = calculate_coupon_discount(
         coupon_code=locked_coupon.code if locked_coupon else None,
         subtotal=subtotal,
+        user=user
     )
 
     # 5. Calculate final amount.
@@ -346,6 +347,13 @@ def create_order(user,address_id,coupon_code=None,payment_method=Order.PaymentMe
 
     # 8. Record coupon redemption.
     if amounts["coupon"]:
+        coupon_code_count_per_user=CouponRedemption.objects.filter(order__user__email=user.email,coupon=amounts["coupon"]).count()
+        coupon_limit=Coupon.objects.get(code=amounts["coupon"]).per_user_limit
+        if coupon_code_count_per_user >= coupon_limit:
+            raise ValidationError({
+                "coupon_user_per_limit":"this coupons limit is over. u cant use this coupon anymore"
+            })
+
         CouponRedemption.objects.create(
             coupon=amounts["coupon"],
             order=order,

@@ -9,7 +9,7 @@ const OrderConfirmationPage = () => {
 
     // Prevent direct access without a successfully created order.
     if (!order?.order_id || !order?.order_number) {
-        return <Navigate to="/orders" replace />;
+        return <Navigate to="/account/orders" replace />;
     }
 
     return (

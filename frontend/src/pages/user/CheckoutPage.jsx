@@ -96,6 +96,7 @@ const CheckoutPage = () => {
             setCouponError(
                 err.response?.data?.detail ||
                 err.response?.data?.coupon_code ||
+                err.response?.data?.coupon_user_per_limit ||
                 "Unable to apply coupon."
             );
             
@@ -229,6 +230,7 @@ const CheckoutPage = () => {
                 responseData?.address_id?.[0] ||
                 responseData?.coupon_code?.[0] ||
                 responseData?.cart?.[0]?.message ||
+                responseData?.coupon_user_per_limit ||
                 "Unable to place your order. Please try again."
             );
 

@@ -9,7 +9,8 @@ const ConfirmDialog = ({
     danger = true,
     busy = false,
     onCancel,
-    onConfirm, 
+    onConfirm,
+    children
 }) => {
 
     if (!open) return null;
@@ -63,6 +64,12 @@ const ConfirmDialog = ({
                     </div>
 
                 </div>
+
+                {children && (
+                    <div className="mt-5">
+                        {children}
+                    </div>
+                )}
 
 
                 {/* Dialog actions */}

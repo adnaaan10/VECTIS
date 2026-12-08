@@ -7,6 +7,7 @@ from cart.models import Cart
 from cart.services import validate_cart
 from users.models import Address
 from coupons.models import Coupon
+from orders.models import CouponRedemption
 
 
 FREE_SHIPPING_THRESHOLD = Decimal("7000.00")
@@ -81,7 +82,7 @@ def get_checkout_base_summary(user, address_id):
 
 
 
-def calculate_coupon_discount(coupon_code, subtotal):
+def calculate_coupon_discount(coupon_code, subtotal,user):
 
     # No coupon applied.
     if not coupon_code:
@@ -94,10 +95,18 @@ def calculate_coupon_discount(coupon_code, subtotal):
         is_deleted=False,
     ).first()
 
+    user_coupon_redemption_count = CouponRedemption.objects.filter(order__user__id=user.id,coupon=coupon).count()
+    coupon_user_limit = Coupon.objects.get(code=coupon_code).per_user_limit
+
     if not coupon:
         raise ValidationError({
             "coupon_code": "Invalid coupon code."
         })
+
+    if user_coupon_redemption_count >= coupon_user_limit:
+        raise ValidationError({
+            "coupon_user_per_limit":"this coupons limit is over. u cant use this coupon anymore"
+        }) 
 
     now = timezone.now()
 
@@ -164,6 +173,7 @@ def get_checkout_summary(user, address_id, coupon_code=None):
     coupon, discount = calculate_coupon_discount(
         coupon_code=coupon_code,
         subtotal=subtotal,
+        user=user
     )
 
     # 3. Calculate final payable amount.
