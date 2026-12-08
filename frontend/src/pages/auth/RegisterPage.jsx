@@ -89,7 +89,6 @@ const Register = () => {
 
       const response = await registerUser(payload);
 
-      console.log("Registration successful:", response);
 
       toast.success("Account created successfully! Please check your email to verify.", {
         position: "top-right",

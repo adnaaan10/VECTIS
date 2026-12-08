@@ -15,6 +15,8 @@ import { getAddresses } from "../../services/UserService/addressService";
 import checkoutService from "../../services/checkoutService/checkoutService";
 import OrderSummary from "../../components/user/checkout/OrderSummary";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
+import { useNavigate } from "react-router-dom";
+import orderService from "../../services/orderService/orderService";
 
 const CheckoutPage = () => {
     const [addresses, setAddresses] = useState([]);
@@ -30,6 +32,12 @@ const CheckoutPage = () => {
     const [appliedCoupon, setAppliedCoupon] = useState(null);
     const [couponLoading, setCouponLoading] = useState(false);
     const [couponError, setCouponError] = useState("");
+
+    const navigate = useNavigate();
+
+    const [placingOrder, setPlacingOrder] = useState(false);
+    const [orderError, setOrderError] = useState("");
+    const [paymentMethod, setPaymentMethod] = useState("COD");
 
     const fetchCheckoutSummary = useCallback(async (addressId,couponCode = null) => {
         try {
@@ -183,6 +191,52 @@ const CheckoutPage = () => {
         setCouponError("");
     };
 
+    const handlePlaceOrder = async () => {
+        if (!selectedAddressId) {
+            setOrderError("Please select a delivery address.");
+            return;
+        }
+
+        if (!summary || summaryLoading || couponLoading || placingOrder) {
+            return;
+        }
+        
+        try {
+            setPlacingOrder(true);
+            setOrderError("");
+
+            const data = await orderService.createOrder(
+                selectedAddressId,
+                appliedCoupon,
+                paymentMethod
+            );
+
+            // Clear checkout session data after successful order creation.
+            sessionStorage.removeItem("checkoutAddressId");
+            sessionStorage.removeItem("checkoutCouponCode");
+
+            navigate("/order-confirmation/", {
+                state: {
+                    order: data,
+                },
+            });
+
+        } catch (err) {
+            const responseData = err.response?.data;
+
+            setOrderError(
+                responseData?.detail ||
+                responseData?.address_id?.[0] ||
+                responseData?.coupon_code?.[0] ||
+                responseData?.cart?.[0]?.message ||
+                "Unable to place your order. Please try again."
+            );
+
+        } finally {
+            setPlacingOrder(false);
+        }
+    };
+
 
     useEffect(() => {
         fetchAddresses();
@@ -287,6 +341,68 @@ const CheckoutPage = () => {
                                 }}
                             />
                         )}
+
+                        {/* Payment Method */}
+                        <div className="mt-8 border-t border-gray-200 pt-6">
+                            <h2 className="font-heading text-lg font-bold uppercase tracking-wide text-gray-900">
+                                Payment Method
+                            </h2>
+
+                            <p className="mt-2 text-sm text-gray-500">
+                                Choose how you want to pay for your order.
+                            </p>
+
+                            <div className="mt-5 space-y-3">
+                                <label className="flex cursor-pointer items-center gap-3 border border-gray-300 p-4">
+                                    <input
+                                        type="radio"
+                                        name="paymentMethod"
+                                        value="COD"
+                                        checked={paymentMethod === "COD"}
+                                        onChange={(e) => setPaymentMethod(e.target.value)}
+                                        className="accent-black"
+                                    />
+                                    <div>
+                                        <p className="text-sm font-semibold">CASH ON DELIVERY (COD)</p>
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            Pay when your order is delivered.
+                                        </p>
+                                    </div>
+                                </label>
+
+                                <label className="flex cursor-not-allowed items-center gap-3 border border-gray-200 p-4 opacity-50">
+                                    <input
+                                        type="radio"
+                                        name="paymentMethod"
+                                        value="WALLET"
+                                        disabled
+                                        className="accent-black"
+                                    />
+                                    <div>
+                                        <p className="text-sm font-semibold">VECTIS WALLET</p>
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            Coming soon
+                                        </p>
+                                    </div>
+                                </label>
+
+                                <label className="flex cursor-not-allowed items-center gap-3 border border-gray-200 p-4 opacity-50">
+                                    <input
+                                        type="radio"
+                                        name="paymentMethod"
+                                        value="RAZORPAY"
+                                        disabled
+                                        className="accent-black"
+                                    />
+                                    <div>
+                                        <p className="text-sm font-semibold">RAZORPAY</p>
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            UPI, cards and net banking — coming soon
+                                        </p>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
                     </section>
 
                     {/* Order Summary - Next Step */}
@@ -301,6 +417,9 @@ const CheckoutPage = () => {
                         onApplyCoupon={handleApplyCoupon}
                         onRemoveCoupon={handleRemoveCoupon}
                         onCouponCodeChange={handleCouponCodeChange}
+                        onPlaceOrder={handlePlaceOrder}
+                        placingOrder={placingOrder}
+                        orderError={orderError}
                     />
                 </div>
 

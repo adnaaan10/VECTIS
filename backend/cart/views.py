@@ -33,10 +33,13 @@ class CartView(APIView):
 
 
     def delete(self, request):
-        cart = Cart.objects.filter(user=request.user).first()
+        with transaction.atomic():
+            cart = Cart.objects.select_for_update().filter(
+                user=request.user
+            ).first()
 
-        if cart:
-            cart.items.all().delete()
+            if cart:
+                cart.items.all().delete()
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -76,23 +79,31 @@ class CartItemView(APIView):
         quantity = serializer.validated_data["quantity"]
 
         with transaction.atomic():
+            # 1. Get and lock the user's cart first.
+            cart, _ = Cart.objects.get_or_create(user=request.user)
+
+            cart = Cart.objects.select_for_update().get(
+                id=cart.id
+            )
+
+            # 2. Find or create the cart item.
+            cart_item = CartItem.objects.select_for_update().filter(
+                cart=cart,
+                variant_id=variant_id,
+            ).first()
+
+            # 3. Lock the product variant.
             variant = get_object_or_404(
                 ProductVariant.objects.select_for_update(),
                 id=variant_id,
                 status=ProductVariant.Status.ACTIVE,
+                product_colour__is_active=True,
                 product_colour__product__status="ACTIVE",
+                product_colour__product__is_deleted=False,
                 size__is_active=True,
             )
 
-            cart, _ = Cart.objects.get_or_create(user=request.user)
-
-            cart_item, created = CartItem.objects.get_or_create(
-                cart=cart,
-                variant=variant,
-                defaults={"quantity": quantity},
-            )
-
-            if not created:
+            if cart_item:
                 new_quantity = cart_item.quantity + quantity
 
                 if new_quantity > 10:
@@ -101,16 +112,19 @@ class CartItemView(APIView):
                     })
 
                 cart_item.quantity = new_quantity
+            else:
+                cart_item = CartItem(
+                    cart=cart,
+                    variant=variant,
+                    quantity=quantity,
+                )
 
             if cart_item.quantity > variant.available_stock:
                 raise ValidationError({
-                    "quantity": (
-                        f"Only {variant.available_stock} units are available."
-                    )
+                    "quantity": f"Only {variant.available_stock} units are available."
                 })
 
-            if not created:
-                cart_item.save(update_fields=["quantity"])
+            cart_item.save()
 
         return Response(
             CartSerializer(cart).data,
@@ -125,18 +139,23 @@ class CartItemView(APIView):
         quantity = serializer.validated_data["quantity"]
 
         with transaction.atomic():
+            # 1. Lock the user's cart first.
+            cart = get_object_or_404(
+                Cart.objects.select_for_update(),
+                user=request.user,
+            )
+
+            # 2. Retrieve the cart item.
             cart_item = get_object_or_404(
-                CartItem.objects.filter(cart__user=request.user),
-                id=item_id
-            )
-
-            variant = ProductVariant.objects.select_for_update().get(
-                id=cart_item.variant_id
-            )
-
-            cart_item = CartItem.objects.select_for_update().get(
+                CartItem.objects.select_for_update(),
                 id=item_id,
-                cart__user=request.user
+                cart=cart,
+            )
+
+            # 3. Lock the product variant.
+            variant = get_object_or_404(
+                ProductVariant.objects.select_for_update(),
+                id=cart_item.variant_id,
             )
 
             product = variant.product_colour.product
@@ -144,8 +163,14 @@ class CartItemView(APIView):
             if variant.status != ProductVariant.Status.ACTIVE:
                 raise ValidationError("This product variant is unavailable.")
 
-            if product.status != "ACTIVE":
+            if (
+                product.status != product.Status.ACTIVE
+                or product.is_deleted
+            ):
                 raise ValidationError("This product is unavailable.")
+
+            if not variant.product_colour.is_active:
+                raise ValidationError("This product colour is unavailable.")
 
             if not variant.size.is_active:
                 raise ValidationError("This product size is unavailable.")
@@ -157,31 +182,32 @@ class CartItemView(APIView):
 
             if quantity > variant.available_stock:
                 raise ValidationError({
-                    "quantity": (
-                        f"Only {variant.available_stock} units are available."
-                    )
+                    "quantity": f"Only {variant.available_stock} units are available."
                 })
 
             cart_item.quantity = quantity
             cart_item.save(update_fields=["quantity"])
 
-            cart = cart_item.cart
-
         return Response(CartSerializer(cart).data)
 
-
     def delete(self, request, item_id):
-        cart_item = get_object_or_404(
-            CartItem.objects.filter(
-                cart__user=request.user
-            ),
-            id=item_id
-        )
+        with transaction.atomic():
+            # 1. Lock the user's cart first.
+            cart = get_object_or_404(
+                Cart.objects.select_for_update(),
+                user=request.user,
+            )
 
-        cart = cart_item.cart
-        cart_item.delete()
+            # 2. Lock and retrieve the cart item.
+            cart_item = get_object_or_404(
+                CartItem.objects.select_for_update(),
+                id=item_id,
+                cart=cart,
+            )
+
+            cart_item.delete()
 
         return Response(
             CartSerializer(cart).data,
-            status=status.HTTP_200_OK
+            status=status.HTTP_200_OK,
         )

@@ -9,7 +9,10 @@ const OrderSummary = ({
     couponLoading,
     onApplyCoupon,
     onRemoveCoupon,
-    onCouponCodeChange
+    onCouponCodeChange,
+    onPlaceOrder,
+    placingOrder,
+    orderError,
 }) => {
     if (loading) {
         return (
@@ -154,6 +157,23 @@ const OrderSummary = ({
             <div className="flex justify-between font-bold">
                 <span>Total</span>
                 <span>₹{Number(summary.total_amount).toFixed(2)}</span>
+            </div>
+
+            <div className="mt-6">
+                {orderError && (
+                    <p className="mb-3 text-sm text-red-600">
+                        {orderError}
+                    </p>
+                )}
+
+                <button
+                    type="button"
+                    onClick={onPlaceOrder}
+                    disabled={placingOrder}
+                    className="w-full bg-black px-5 py-4 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-400"
+                >
+                    {placingOrder ? "Placing Order..." : "Place Order - COD"}
+                </button>
             </div>
         </div>
     );

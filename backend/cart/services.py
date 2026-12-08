@@ -19,7 +19,8 @@ def validate_cart(cart):
 
     for item in cart_items:
         variant = item.variant
-        product = variant.product_colour.product
+        product_colour = variant.product_colour
+        product = product_colour.product
 
         if variant.status != ProductVariant.Status.ACTIVE:
             errors.append({
@@ -27,10 +28,19 @@ def validate_cart(cart):
                 "message": f"{product.name}: variant is unavailable."
             })
 
-        if product.status != "ACTIVE":
+        if (
+            product.status != product.Status.ACTIVE
+            or product.is_deleted ):
             errors.append({
                 "item_id": str(item.id),
                 "message": f"{product.name}: product is unavailable."
+            })
+
+
+        if not product_colour.is_active:
+            errors.append({
+                "item_id": str(item.id),
+                "message": f"{product.name}: selected colour is unavailable."
             })
 
         if not variant.size.is_active:
