@@ -153,9 +153,33 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "payment_method",
             "payment_status",
             "order_status",
+            "stock_reservation_status",
+            "reservation_expires_at",
             "cancellation_reason",
             "created_at",
             "updated_at",
             "items",
             "shipping_address",
         ]
+
+        read_only_fields = [
+            "stock_reservation_status",
+            "reservation_expires_at",
+        ]
+
+
+
+class VerifyRazorpayPaymentSerializer(serializers.Serializer):
+    razorpay_payment_id = serializers.CharField()
+    razorpay_order_id = serializers.CharField()
+    razorpay_signature = serializers.CharField()
+
+
+
+class RazorpayPaymentFailureSerializer(serializers.Serializer):
+    razorpay_payment_id = serializers.CharField(
+        max_length=100
+    )
+    razorpay_order_id = serializers.CharField(
+        max_length=100
+    )

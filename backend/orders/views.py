@@ -2,6 +2,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from django.conf import settings
+from rest_framework.exceptions import ValidationError
 
 from .serializers import (
     CreateOrderSerializer,
@@ -9,11 +11,32 @@ from .serializers import (
     OrderItemCancellationSerializer,
     OrderListSerializer,
     OrderDetailSerializer,
+    VerifyRazorpayPaymentSerializer,
+    RazorpayPaymentFailureSerializer
 )
-from .services import create_order, update_order_status,cancel_order_item,cancel_order
-from .models import Order
+from .services import (
+    create_order,
+    update_order_status,
+    cancel_order_item,
+    cancel_order,
+    create_razorpay_order,
+    verify_razorpay_payment,
+    retry_razorpay_payment,
+    mark_razorpay_payment_failed)
+from .models import Order,Payment
 from .pagination import OrderPagination
 from django.shortcuts import get_object_or_404
+
+import logging
+import requests
+
+from razorpay.errors import (
+    BadRequestError,
+    GatewayError,
+    ServerError,
+)
+
+logger = logging.getLogger(__name__)
 
 class ListCreateOrderView(APIView):
     permission_classes = [IsAuthenticated]
@@ -44,6 +67,63 @@ class ListCreateOrderView(APIView):
             payment_method=serializer.validated_data["payment_method"],
         )
 
+        # Razorpay checkout initialization
+        if order.payment_method == Order.PaymentMethod.RAZORPAY:
+            payment = Payment.objects.filter(order=order,status=Payment.PaymentStatus.PENDING).order_by("-created_at").first()
+
+            if payment is None:
+                raise ValidationError({
+                    "payment": "No pending payment attempt was found for this order."
+                })
+            
+            try:
+                razorpay_order = create_razorpay_order(
+                    order=order,
+                    payment=payment,
+                )
+
+            except (
+                BadRequestError,
+                GatewayError,
+                ServerError,
+                requests.exceptions.RequestException,
+            ):
+                logger.exception(
+                    "Razorpay order creation failed for VECTIS order %s",
+                    order.order_number,
+                )
+
+                return Response(
+                    {
+                        "message": (
+                            "Unable to initialize payment right now. "
+                            "Please try again later."
+                        ),
+                        "order_id": str(order.id),
+                    },
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
+
+            return Response(
+                {
+                    "message": "Order created. Complete the payment.",
+                    "order_id": str(order.id),
+                    "order_number": order.order_number,
+                    "total_amount": str(order.total_amount),
+                    "payment_method": order.payment_method,
+                    "payment_status": order.payment_status,
+                    "payment_id": str(payment.id),
+                    "razorpay": {
+                        "key_id": settings.RAZORPAY_KEY_ID,
+                        "order_id": razorpay_order["id"],
+                        "amount": razorpay_order["amount"],
+                        "currency": razorpay_order["currency"],
+                    },
+                },
+                status=status.HTTP_201_CREATED,
+            )
+
+        # Existing COD response
         return Response(
             {
                 "message": "Order placed successfully.",
@@ -54,6 +134,79 @@ class ListCreateOrderView(APIView):
                 "payment_status": order.payment_status,
             },
             status=status.HTTP_201_CREATED,
+        )
+
+
+
+class VerifyRazorpayPaymentView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, order_id):
+
+        # 1. Validate the frontend data.
+        serializer = VerifyRazorpayPaymentSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+
+        data = serializer.validated_data
+
+        # 2. Verify payment with Razorpay.
+        try:
+            order = verify_razorpay_payment(
+                user=request.user,
+                order_id=order_id,
+                razorpay_payment_id=data["razorpay_payment_id"],
+                razorpay_order_id=data["razorpay_order_id"],
+                razorpay_signature=data["razorpay_signature"],
+            )
+
+        except (
+            BadRequestError,
+            GatewayError,
+            ServerError,
+            requests.exceptions.RequestException,
+        ):
+            logger.exception(
+                "Razorpay payment verification failed for order %s",
+                order_id,
+            )
+
+            return Response(
+                {
+                    "message": (
+                        "Unable to verify payment right now. "
+                        "Please try again."
+                    )
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        # 3. Return the verification result.
+        if order.order_status == Order.OrderStatus.CANCELLED:
+            return Response(
+                {
+                    "message": (
+                        "Payment was captured, but the stock reservation "
+                        "expired. Please contact support for reconciliation."
+                    ),
+                    "order_id": str(order.id),
+                    "order_number": order.order_number,
+                    "payment_status": order.payment_status,
+                    "order_status": order.order_status,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        return Response(
+            {
+                "message": "Payment verified successfully.",
+                "order_id": str(order.id),
+                "order_number": order.order_number,
+                "payment_status": order.payment_status,
+                "order_status": order.order_status,
+            },
+            status=status.HTTP_200_OK,
         )
 
 
@@ -150,3 +303,104 @@ class MyOrderDetailView(APIView):
         serializer = OrderDetailSerializer(order)
 
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+
+class RetryRazorpayPaymentView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, order_id):
+        try:
+            order, payment, razorpay_order = retry_razorpay_payment(
+                user=request.user,
+                order_id=order_id,
+            )
+
+        except (
+            BadRequestError,
+            GatewayError,
+            ServerError,
+            requests.exceptions.RequestException,
+        ):
+            logger.exception(
+                "Razorpay retry initialization failed for order %s",
+                order_id,
+            )
+
+            return Response(
+                {
+                    "message": (
+                        "Unable to initialize payment right now. "
+                        "Please try again later."
+                    ),
+                    "order_id": str(order_id),
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(
+            {
+                "message": "Payment initialized successfully.",
+                "order_id": str(order.id),
+                "order_number": order.order_number,
+                "total_amount": str(order.total_amount),
+                "payment_method": order.payment_method,
+                "payment_status": order.payment_status,
+                "payment_id": str(payment.id),
+                "razorpay": {
+                    "key_id": settings.RAZORPAY_KEY_ID,
+                    "order_id": razorpay_order["id"],
+                    "amount": razorpay_order["amount"],
+                    "currency": razorpay_order["currency"],
+                },
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+
+class RazorpayPaymentFailureView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, order_id):
+        serializer = RazorpayPaymentFailureSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            order = mark_razorpay_payment_failed(
+                user=request.user,
+                order_id=order_id,
+                razorpay_payment_id=serializer.validated_data[
+                    "razorpay_payment_id"
+                ],
+                razorpay_order_id=serializer.validated_data[
+                    "razorpay_order_id"
+                ],
+            )
+
+        except (BadRequestError, GatewayError, ServerError):
+            return Response(
+                {
+                    "message": "Unable to verify payment status with Razorpay."
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        except requests.RequestException:
+            return Response(
+                {
+                    "message": "Razorpay is temporarily unavailable."
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(
+            {
+                "message": "Payment failure synchronized successfully.",
+                "order_id": str(order.id),
+                "payment_status": order.payment_status,
+            },
+            status=status.HTTP_200_OK,
+        )

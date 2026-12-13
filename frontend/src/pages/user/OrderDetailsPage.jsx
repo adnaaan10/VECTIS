@@ -1,13 +1,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, LoaderCircle, RefreshCw, AlertCircle, X, Ban } from "lucide-react";
+import { ArrowLeft, LoaderCircle, RefreshCw, AlertCircle, X, Ban, RotateCcw  } from "lucide-react";
 import { toast } from "react-toastify";
 
 import AccountLayout from "../../components/user/profile/AccountLayout";
 import orderService from "../../services/orderService/orderService";
 import SmartImage from "../../components/common/SmartImage";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
+import loadRazorpayScript from "../../utils/razorpay";
 
 const formatDate = (date) => {
     return new Date(date).toLocaleDateString("en-IN", {
@@ -33,10 +34,21 @@ const OrderDetailsPage = () => {
     const [cancellation, setCancellation] = useState({type: null,itemId: null});
     const [cancellationReason, setCancellationReason] = useState("");
     const [cancelling, setCancelling] = useState(false);
+    const [retryingPayment, setRetryingPayment] = useState(false);
+    const [paymentError, setPaymentError] = useState("");
 
     const cancellableStatuses = ["PLACED", "CONFIRMED", "PROCESSING"];
 
     const canCancelOrder = cancellableStatuses.includes(order?.order_status);
+
+    const canRetryPayment =(
+        order?.payment_method === "RAZORPAY" &&
+        ["PENDING", "FAILED"].includes(order.payment_status) &&
+        order.order_status !== "CANCELLED" &&
+        order.stock_reservation_status === "ACTIVE" &&
+        order.reservation_expires_at &&
+        new Date(order.reservation_expires_at).getTime() > Date.now()
+    )
 
 
     const fetchOrderDetails = useCallback(async () => {
@@ -106,6 +118,133 @@ const OrderDetailsPage = () => {
         }
     };
 
+    const handleRetryPayment = async () => {
+        try {
+            setRetryingPayment(true);
+            setPaymentError("");
+
+            const data = await orderService.retryRazorpayPayment(orderId);
+            console.log("Retry payment response:", data);
+
+            const isScriptLoaded = await loadRazorpayScript();
+
+            if (!isScriptLoaded) {
+                setPaymentError(
+                    "Unable to load Razorpay Checkout. Please try again."
+                );
+                setRetryingPayment(false);
+                return;
+            }
+
+            if (!data.razorpay?.key_id || !data.razorpay?.order_id) {
+                setPaymentError("Invalid payment initialization response.");
+                setRetryingPayment(false);
+                return;
+            }
+
+            const options = {
+                key: data.razorpay.key_id,
+                amount: data.razorpay.amount,
+                currency: data.razorpay.currency,
+                name: "VECTIS",
+                description: `Order ${order.order_number}`,
+                order_id: data.razorpay.order_id,
+
+                handler: async function (response) {
+                    try {
+                        setPaymentError("");
+
+                        await orderService.verifyRazorpayPayment(orderId, {
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_order_id: response.razorpay_order_id,
+                            razorpay_signature: response.razorpay_signature,
+                        });
+
+                        const updatedOrder =
+                            await orderService.getOrderDetails(orderId);
+
+                        setOrder(updatedOrder);
+
+                        toast.success("Payment completed successfully.");
+                    } catch (err) {
+                        console.error("Payment verification failed:", err);
+
+                        setPaymentError(
+                            err.response?.data?.message ||
+                            err.response?.data?.payment ||
+                            "Payment verification failed. Please check your order details."
+                        );
+                    } finally {
+                        setRetryingPayment(false);
+                    }
+                },
+
+                modal: {
+                    ondismiss: function () {
+                        setRetryingPayment(false);
+                    },
+                },
+
+                theme: {
+                    color: "#000000",
+                },
+            };
+
+            const razorpay = new window.Razorpay(options);
+
+            razorpay.on("payment.failed", async function (response) {
+                const paymentId = response.error?.metadata?.payment_id;
+                const razorpayOrderId = response.error?.metadata?.order_id;
+
+                setPaymentError(
+                    response.error?.description ||
+                    "Payment failed. Please try again."
+                );
+
+                if (!paymentId || !razorpayOrderId) {
+                    console.error("Razorpay failure metadata is missing.");
+                    return;
+                }
+
+                try {
+                    await orderService.markRazorpayPaymentFailed(orderId, {
+                        razorpay_payment_id: paymentId,
+                        razorpay_order_id: razorpayOrderId,
+                    });
+
+                    const updatedOrder =
+                        await orderService.getOrderDetails(orderId);
+
+                    setOrder(updatedOrder);
+                } catch (err) {
+                    console.error(
+                        "Failed to synchronize payment failure:",
+                        err.response?.data || err
+                    );
+
+                    setPaymentError(
+                        "Payment failed, but we couldn't update its status. " +
+                        "Please check your order details."
+                    );
+                }
+            });
+
+            razorpay.open();
+
+        } catch (err) {
+            console.error("Retry payment failed:", err);
+
+            setPaymentError(
+                err.response?.data?.detail ||
+                err.response?.data?.payment ||
+                err.response?.data?.error ||
+                "Unable to retry payment. Please try again."
+            );
+
+            setRetryingPayment(false);
+        }
+    };
+
     useEffect(() => {
         fetchOrderDetails();
     }, [fetchOrderDetails]);
@@ -148,31 +287,93 @@ const OrderDetailsPage = () => {
                             Back to My Orders
                         </Link>
                         
-                        <div className="flex items-center justify-between border border-gray-200 p-5">
-                            <div className="mt-6">
+                        <div className="flex flex-col gap-5 border border-gray-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                        {/* Order Information */}
+                        <div className="min-w-0">
+                            {/* Status Badges */}
+                            <div className="mb-4 flex flex-wrap items-center gap-2">
+                                <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                                    Order
+                                </span>
+
+                                <span
+                                    className={`inline-flex items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                                        order.order_status === "CANCELLED"
+                                            ? "bg-red-50 text-red-700"
+                                            : order.order_status === "DELIVERED"
+                                            ? "bg-green-50 text-green-700"
+                                            : "bg-blue-50 text-blue-700"
+                                    }`}
+                                >
+                                    {order.order_status?.replaceAll("_", " ")}
+                                </span>
+
+                                <span className="mx-1 h-4 w-px bg-gray-200" />
+
+                                <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                                    Payment
+                                </span>
+
+                                <span
+                                    className={`inline-flex items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                                        order.payment_status === "PAID"
+                                            ? "bg-green-50 text-green-700"
+                                            : order.payment_status === "FAILED"
+                                            ? "bg-red-50 text-red-700"
+                                            : order.payment_status === "REFUNDED" ||
+                                            order.payment_status === "PARTIALLY_REFUNDED"
+                                            ? "bg-purple-50 text-purple-700"
+                                            : "bg-amber-50 text-amber-700"
+                                    }`}
+                                >
+                                    {order.payment_status?.replaceAll("_", " ")}
+                                </span>
+                            </div>
+
+                            {/* Order Number */}
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                                 Order Number
                             </p>
 
-                            <h2 className="mt-1 text-lg font-bold text-gray-900">
+                            <h2 className="mt-1 break-all text-lg font-bold tracking-wide text-gray-900">
                                 {order.order_number}
                             </h2>
 
                             <p className="mt-2 text-xs text-gray-500">
                                 Placed on {formatDate(order.created_at)}
                             </p>
+                            {paymentError && (
+                                <p className="text-sm text-red-600">
+                                    {paymentError}
+                                </p>
+                            )}
                         </div>
 
-                        {canCancelOrder && (
+                        {/* Action Buttons */}
+                        <div className="flex shrink-0 flex-col gap-2 sm:min-w-44">
+                            {canRetryPayment && (
+                                <button
+                                    type="button"
+                                    onClick={handleRetryPayment}
+                                    disabled={retryingPayment}
+                                    className="inline-flex items-center justify-center gap-2 bg-black px-5 py-3 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <RotateCcw size={14} />
+                                    {retryingPayment ? "Processing..." : "Retry Payment"}
+                                </button>
+                            )}
+
+                            {canCancelOrder && (
                                 <button
                                     type="button"
                                     onClick={() => openCancellationDialog("ORDER")}
-                                    className="mt-4 inline-flex items-center gap-2 border border-red-200 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-red-600 transition-colors hover:border-red-600 hover:bg-red-50"
+                                    className="inline-flex items-center justify-center gap-2 border border-red-200 px-5 py-3 text-xs font-bold uppercase tracking-wider text-red-600 transition-colors hover:border-red-600 hover:bg-red-50"
                                 >
                                     <Ban size={14} />
                                     Cancel Order
                                 </button>
                             )}
+                        </div>
                     </div>
                         
                         {/* Ordered Items */}
@@ -346,6 +547,23 @@ const OrderDetailsPage = () => {
                                         {order.payment_status?.replaceAll("_", " ")}
                                     </span>
                                 </div>
+
+                                {paymentError && (
+                                    <p className="text-sm text-red-600">
+                                        {paymentError}
+                                    </p>
+                                )}
+
+                                {canRetryPayment && (
+                                    <button
+                                        type="button"
+                                        onClick={handleRetryPayment}
+                                        disabled={retryingPayment}
+                                        className="mt-4 w-full bg-black px-5 py-3 text-sm font-semibold uppercase tracking-wider text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        {retryingPayment ? "Processing..." : "Retry Payment"}
+                                    </button>
+                                )}
 
                                 <div className="flex justify-between gap-4 text-sm">
                                     <span className="text-gray-500">Order Status</span>

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Order, OrderItem, OrderAddress, CouponRedemption
+from .models import Order, OrderItem, OrderAddress, CouponRedemption,Payment
 
 
 
@@ -21,3 +21,4 @@ class OrderAdmin(admin.ModelAdmin):
 admin.site.register(OrderItem)
 admin.site.register(OrderAddress)
 admin.site.register(CouponRedemption)
+admin.site.register(Payment)

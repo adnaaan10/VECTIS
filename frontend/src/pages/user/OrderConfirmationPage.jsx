@@ -6,6 +6,7 @@ import Breadcrumbs from "../../components/common/Breadcrumbs";
 const OrderConfirmationPage = () => {
     const location = useLocation();
     const order = location.state?.order;
+    const reconciliationRequired = location.state?.reconciliationRequired;
 
     // Prevent direct access without a successfully created order.
     if (!order?.order_id || !order?.order_number) {
@@ -61,7 +62,7 @@ const OrderConfirmationPage = () => {
                                 Payment Method
                             </span>
                             <span className="text-sm font-semibold text-gray-900">
-                                Cash on Delivery
+                                {order.payment_method}
                             </span>
                         </div>
 
@@ -70,7 +71,8 @@ const OrderConfirmationPage = () => {
                                 Payment Status
                             </span>
                             <span className="text-sm font-semibold text-yellow-600">
-                                Pending
+                                {order.payment_method === "COD" ? "Pending" 
+                                :!reconciliationRequired ? "Paid":"Pending"}
                             </span>
                         </div>
                     </div>

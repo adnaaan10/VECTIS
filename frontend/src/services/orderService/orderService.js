@@ -20,6 +20,37 @@ const createOrder = async (
     return response.data;
 };
 
+
+// Verify Razorpay payment
+const verifyRazorpayPayment = async (orderId, paymentData) => {
+    const response = await api.post(
+        `${BASE_URL}${orderId}/verify-payment/`,
+        paymentData
+    );
+
+    return response.data;
+};
+
+
+const markRazorpayPaymentFailed = async (orderId, paymentData) => {
+    const response = await api.post(
+        `${BASE_URL}${orderId}/payment-failed/`,
+        paymentData
+    );
+
+    return response.data;
+};
+
+// Retry Razorpay payment for an existing order
+const retryRazorpayPayment = async (orderId) => {
+    const response = await api.post(
+        `${BASE_URL}${orderId}/retry-payment/`
+    );
+
+    return response.data;
+};
+
+
 // Fetch customer's paginated orders
 const getMyOrders = async (page = 1, pageSize = 10) => {
     const response = await api.get(BASE_URL, {
@@ -68,6 +99,9 @@ const cancelOrderItem = async (
 
 const orderService = {
     createOrder,
+    verifyRazorpayPayment,
+    markRazorpayPaymentFailed,
+    retryRazorpayPayment,
     getMyOrders,
     getOrderDetails,
     cancelOrder,

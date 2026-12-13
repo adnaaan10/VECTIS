@@ -7,7 +7,7 @@ from cart.models import Cart
 from cart.services import validate_cart
 from users.models import Address
 from coupons.models import Coupon
-from orders.models import CouponRedemption
+from orders.models import CouponRedemption,Order
 
 
 FREE_SHIPPING_THRESHOLD = Decimal("7000.00")
@@ -95,17 +95,17 @@ def calculate_coupon_discount(coupon_code, subtotal,user):
         is_deleted=False,
     ).first()
 
-    user_coupon_redemption_count = CouponRedemption.objects.filter(order__user__id=user.id,coupon=coupon).count()
-    coupon_user_limit = Coupon.objects.get(code=coupon_code).per_user_limit
-
     if not coupon:
         raise ValidationError({
             "coupon_code": "Invalid coupon code."
         })
 
-    if user_coupon_redemption_count >= coupon_user_limit:
+    user_coupon_redemption_count = CouponRedemption.objects.filter(order__user=user,coupon=coupon).exclude(
+        order__order_status=Order.OrderStatus.CANCELLED).count()
+
+    if user_coupon_redemption_count >= coupon.per_user_limit:
         raise ValidationError({
-            "coupon_user_per_limit":"this coupons limit is over. u cant use this coupon anymore"
+            "coupon_user_per_limit":"You have reached the usage limit for this coupon."
         }) 
 
     now = timezone.now()

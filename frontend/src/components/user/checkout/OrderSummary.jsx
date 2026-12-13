@@ -12,6 +12,8 @@ const OrderSummary = ({
     onCouponCodeChange,
     onPlaceOrder,
     placingOrder,
+    verifyingPayment,
+    paymentInProgress ,
     orderError,
 }) => {
     if (loading) {
@@ -169,10 +171,16 @@ const OrderSummary = ({
                 <button
                     type="button"
                     onClick={onPlaceOrder}
-                    disabled={placingOrder}
+                    disabled={placingOrder || paymentInProgress || verifyingPayment}
                     className="w-full bg-black px-5 py-4 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-400"
                 >
-                    {placingOrder ? "Placing Order..." : "Place Order - COD"}
+                    {verifyingPayment
+                        ? "Verifying Payment..."
+                        : paymentInProgress
+                            ? "Payment in Progress..."
+                            : placingOrder
+                                ? "Placing Order..."
+                                : "Place Order"}
                 </button>
             </div>
         </div>

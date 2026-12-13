@@ -345,3 +345,84 @@ class CouponRedemption(models.Model):
 
     def __str__(self):
         return f"{self.coupon.code} - {self.order.order_number}"
+
+
+
+class Payment(models.Model):
+
+    class PaymentMethod(models.TextChoices):
+        RAZORPAY = "RAZORPAY", "Razorpay"
+        COD = "COD", "Cash on Delivery"
+        WALLET = "WALLET", "Wallet"
+
+    class PaymentStatus(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        SUCCESS = "SUCCESS", "Success"
+        FAILED = "FAILED", "Failed"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False
+    )
+
+    order = models.ForeignKey(
+        "orders.Order",
+        on_delete=models.PROTECT,
+        related_name="payments"
+    )
+
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PaymentMethod.choices
+    )
+
+    transaction_id = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True
+    )
+
+    razorpay_order_id = models.CharField(
+        max_length=255,
+        unique=True,
+        null=True,
+        blank=True
+    )
+
+    razorpay_payment_id = models.CharField(
+        max_length=255,
+        unique=True,
+        null=True,
+        blank=True
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=PaymentStatus.choices,
+        default=PaymentStatus.PENDING
+    )
+
+    failure_reason = models.TextField(
+        null=True,
+        blank=True
+    )
+
+    paid_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.order.order_number} - {self.payment_method} - {self.status}"

@@ -17,6 +17,8 @@ import OrderSummary from "../../components/user/checkout/OrderSummary";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import { useNavigate } from "react-router-dom";
 import orderService from "../../services/orderService/orderService";
+import loadRazorpayScript from "../../utils/razorpay";
+import PaymentFailedModal from "../../components/user/checkout/PaymentFailedModal";
 
 const CheckoutPage = () => {
     const [addresses, setAddresses] = useState([]);
@@ -38,6 +40,12 @@ const CheckoutPage = () => {
     const [placingOrder, setPlacingOrder] = useState(false);
     const [orderError, setOrderError] = useState("");
     const [paymentMethod, setPaymentMethod] = useState("COD");
+
+    const [verifyingPayment, setVerifyingPayment] = useState(false);
+    const [paymentInProgress, setPaymentInProgress] = useState(false);
+
+    const [showPaymentFailedModal, setShowPaymentFailedModal] = useState(false);
+    const [failedOrderId, setFailedOrderId] = useState(null);
 
     const fetchCheckoutSummary = useCallback(async (addressId,couponCode = null) => {
         try {
@@ -192,16 +200,177 @@ const CheckoutPage = () => {
         setCouponError("");
     };
 
+
+
+    const handleRazorpayPayment = async (data) => {
+        console.log(data)
+        setPaymentInProgress(true);
+        const isScriptLoaded = await loadRazorpayScript();
+
+        if (!isScriptLoaded) {
+            setPaymentInProgress(false);
+            setOrderError(
+                "Unable to load Razorpay Checkout. Please try again."
+            );
+            return;
+        }
+
+        if (!data.razorpay?.key_id || !data.razorpay?.order_id) {
+            setPaymentInProgress(false);
+            setOrderError("Invalid payment initialization response.");
+            return;
+        }
+
+
+        const options = {
+            key: data.razorpay.key_id,
+            amount: data.razorpay.amount,
+            currency: data.razorpay.currency,
+            name: "VECTIS",
+            description: `Order ${data.order_number}`,
+            order_id: data.razorpay.order_id,
+
+            handler: async function (response) {
+                try {
+                    setVerifyingPayment(true);
+                    setOrderError("");
+
+                    const result = await orderService.verifyRazorpayPayment(
+                        data.order_id,
+                        {
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_order_id: response.razorpay_order_id,
+                            razorpay_signature: response.razorpay_signature,
+                        }
+                    );
+
+                    data.result = result
+
+                    // Payment captured, but reservation expired.
+                    if (result.order_status === "CANCELLED") {
+                        navigate("/order-confirmation/", {
+                            state: {
+                                order: data,
+                                reconciliationRequired: true,
+                            },
+                        });
+                        return;
+                    }
+
+                    // Payment successfully verified.
+                    navigate("/order-confirmation/", {
+                        state: {
+                            order: data,
+                        },
+                    });
+
+                } catch (err) {
+                    console.error("Payment verification failed:", err);
+
+                    setOrderError(
+                        err.response?.data?.message ||
+                        err.response?.data?.payment ||
+                        "Payment verification failed. Please check your order details."
+                    );
+                }finally{
+                    setVerifyingPayment(false);
+                    setPaymentInProgress(false);
+                }
+            },
+
+            modal: {
+                ondismiss: function () {
+                    setPaymentInProgress(false);
+                    setOrderError("");
+
+                    setFailedOrderId(data.order_id);
+                    setShowPaymentFailedModal(true);
+                },
+            },  
+
+            theme: {
+                color: "#000000",
+            },
+        };
+
+        try {
+            const razorpay = new window.Razorpay(options);
+
+           
+            razorpay.on("payment.failed", async function (response) {
+                console.log("Razorpay payment failed:", response);
+
+                const paymentId = response.error?.metadata?.payment_id;
+                const razorpayOrderId = response.error?.metadata?.order_id;
+
+                const failureMessage =
+                    response.error?.description ||
+                    "Payment failed. Please try again.";
+
+                setOrderError(failureMessage);
+
+                // Synchronize failure with the backend.
+                if (!paymentId || !razorpayOrderId) {
+                    console.error("Razorpay failure metadata is missing.");
+                    return;
+                }
+
+                try {
+                    await orderService.markRazorpayPaymentFailed(
+                        data.order_id,
+                        {
+                            razorpay_payment_id: paymentId,
+                            razorpay_order_id: razorpayOrderId,
+                        }
+                    );
+
+                    console.log("Payment failure synchronized successfully.");
+
+                } catch (err) {
+                    console.error(
+                        "Failed to synchronize payment failure:",
+                        err.response?.data || err
+                    );
+
+                    setOrderError(
+                        "Payment failed, but we couldn't update its status. " +
+                        "Please check your order details before retrying."
+                    );
+                }
+            });
+
+
+            razorpay.open();
+
+        } catch (err) {
+            console.error("Razorpay initialization failed:", err);
+
+            setPaymentInProgress(false);
+            setOrderError(
+                "Unable to open Razorpay Checkout. Please try again."
+            );
+        }
+    };
+
+
+    
     const handlePlaceOrder = async () => {
         if (!selectedAddressId) {
             setOrderError("Please select a delivery address.");
             return;
         }
 
-        if (!summary || summaryLoading || couponLoading || placingOrder) {
+        if (
+            !summary ||
+            summaryLoading ||
+            couponLoading ||
+            placingOrder ||
+            paymentInProgress ||
+            verifyingPayment
+        ) {
             return;
         }
-        
+
         try {
             setPlacingOrder(true);
             setOrderError("");
@@ -215,6 +384,11 @@ const CheckoutPage = () => {
             // Clear checkout session data after successful order creation.
             sessionStorage.removeItem("checkoutAddressId");
             sessionStorage.removeItem("checkoutCouponCode");
+
+            if (paymentMethod === "RAZORPAY") {
+                await handleRazorpayPayment(data);
+                return;
+            }
 
             navigate("/order-confirmation/", {
                 state: {
@@ -231,6 +405,7 @@ const CheckoutPage = () => {
                 responseData?.coupon_code?.[0] ||
                 responseData?.cart?.[0]?.message ||
                 responseData?.coupon_user_per_limit ||
+                responseData?.message ||
                 "Unable to place your order. Please try again."
             );
 
@@ -238,6 +413,7 @@ const CheckoutPage = () => {
             setPlacingOrder(false);
         }
     };
+
 
 
     useEffect(() => {
@@ -388,18 +564,19 @@ const CheckoutPage = () => {
                                     </div>
                                 </label>
 
-                                <label className="flex cursor-not-allowed items-center gap-3 border border-gray-200 p-4 opacity-50">
+                                <label className="flex cursor-pointer items-center gap-3 border border-gray-300 p-4">
                                     <input
                                         type="radio"
                                         name="paymentMethod"
                                         value="RAZORPAY"
-                                        disabled
+                                        checked={paymentMethod === "RAZORPAY"}
+                                        onChange={(e) => setPaymentMethod(e.target.value)}
                                         className="accent-black"
                                     />
                                     <div>
                                         <p className="text-sm font-semibold">RAZORPAY</p>
                                         <p className="mt-1 text-xs text-gray-500">
-                                            UPI, cards and net banking — coming soon
+                                            UPI, cards and net banking.
                                         </p>
                                     </div>
                                 </label>
@@ -421,6 +598,8 @@ const CheckoutPage = () => {
                         onCouponCodeChange={handleCouponCodeChange}
                         onPlaceOrder={handlePlaceOrder}
                         placingOrder={placingOrder}
+                        verifyingPayment={verifyingPayment}
+                        paymentInProgress ={paymentInProgress}
                         orderError={orderError}
                     />
                 </div>
@@ -434,6 +613,15 @@ const CheckoutPage = () => {
                 </Link>
 
             </div>
+
+            <PaymentFailedModal
+                isOpen={showPaymentFailedModal}
+                onViewOrder={() => {
+                    setShowPaymentFailedModal(false);
+                    navigate(`/account/orders/${failedOrderId}/`);
+                }}
+                onClose={() => setShowPaymentFailedModal(false)}
+            />
         </main>
     );
 };
