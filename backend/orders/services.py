@@ -758,6 +758,11 @@ def cancel_order(order_id, cancellation_reason=None,user=None):
         "updated_at",
     ])
 
+    _invalidate_pending_razorpay_payments(
+        order=order,
+        failure_reason=cancellation_reason or "Order cancelled.",
+    )
+
     return order
 
 
@@ -903,9 +908,21 @@ def cancel_order_item(user,order_id, item_id, cancellation_reason=None):
             "updated_at",
         ])
 
+        _invalidate_pending_razorpay_payments(
+            order=order,
+            failure_reason=cancellation_reason or "Order cancelled.",
+        )
+
     else:
         # Recalculate amounts for the remaining items.
+        previous_total = order.total_amount
         recalculate_order_amounts(order)
+
+        if order.total_amount != previous_total:
+            _invalidate_pending_razorpay_payments(
+                order=order,
+                failure_reason="Order total changed after item cancellation.",
+            )
 
     return order
 
@@ -992,6 +1009,63 @@ def recalculate_order_amounts(order):
 
 
 
+def _invalidate_pending_razorpay_payments(order, failure_reason):
+    """
+    Mark pending Razorpay payment attempts as FAILED and sync unpaid order
+    payment_status without touching paid orders or successful payments.
+    Must be called inside transaction.atomic() with the order locked.
+    """
+    if order.payment_method != Order.PaymentMethod.RAZORPAY:
+        return
+
+    if order.payment_status == Order.PaymentStatus.PAID:
+        return
+
+    payments = list(
+        Payment.objects
+        .select_for_update()
+        .filter(
+            order=order,
+            payment_method=Payment.PaymentMethod.RAZORPAY,
+        )
+        .order_by("id")
+    )
+
+    if any(
+        payment.status == Payment.PaymentStatus.SUCCESS
+        for payment in payments
+    ):
+        return
+
+    pending_ids = [
+        payment.id
+        for payment in payments
+        if payment.status == Payment.PaymentStatus.PENDING
+    ]
+
+    if pending_ids:
+        Payment.objects.filter(id__in=pending_ids).update(
+            status=Payment.PaymentStatus.FAILED,
+            failure_reason=failure_reason,
+            updated_at=timezone.now(),
+        )
+
+    has_failed_payment = bool(pending_ids) or any(
+        payment.status == Payment.PaymentStatus.FAILED
+        for payment in payments
+    )
+
+    if (
+        has_failed_payment
+        and order.payment_status == Order.PaymentStatus.PENDING
+    ):
+        order.payment_status = Order.PaymentStatus.FAILED
+        order.save(update_fields=[
+            "payment_status",
+            "updated_at",
+        ])
+
+
 @transaction.atomic
 def expire_unpaid_razorpay_order(order_id):
 
@@ -1031,28 +1105,11 @@ def expire_unpaid_razorpay_order(order_id):
     ):
         return False
 
-    # 5. Cancel the order and release reserved stock.
+    # 5. Cancel the order, release reserved stock, and sync unpaid payments.
     cancel_order(
         order_id=order.id,
         cancellation_reason="Payment reservation expired.",
     )
-
-    # 6. Mark pending payment attempts as failed.
-    Payment.objects.filter(
-        order=order,
-        status=Payment.PaymentStatus.PENDING,
-    ).update(
-        status=Payment.PaymentStatus.FAILED,
-        failure_reason="Payment reservation expired.",
-    )
-
-    # 7. Update order payment status.
-    order.payment_status = Order.PaymentStatus.FAILED
-
-    order.save(update_fields=[
-        "payment_status",
-        "updated_at",
-    ])
 
     return True
 
@@ -1246,7 +1303,8 @@ def verify_razorpay_payment(
 
     # 6. Fetch the actual payment details from Razorpay.
     razorpay_payment = razorpay_client.payment.fetch(
-        razorpay_payment_id
+        razorpay_payment_id,
+        timeout=(3.05, 10),
     )
 
     # 7. Validate payment details.
@@ -1296,11 +1354,13 @@ def verify_razorpay_payment(
 
         payment.status = Payment.PaymentStatus.SUCCESS
         payment.razorpay_payment_id = razorpay_payment_id
+        payment.failure_reason = None
         payment.paid_at = timezone.now()
 
         payment.save(update_fields=[
             "status",
             "razorpay_payment_id",
+            "failure_reason",
             "paid_at",
             "updated_at",
         ])
@@ -1318,11 +1378,13 @@ def verify_razorpay_payment(
     # 11. Record normal successful payment.
     payment.status = Payment.PaymentStatus.SUCCESS
     payment.razorpay_payment_id = razorpay_payment_id
+    payment.failure_reason = None
     payment.paid_at = timezone.now()
 
     payment.save(update_fields=[
         "status",
         "razorpay_payment_id",
+        "failure_reason",
         "paid_at",
         "updated_at",
     ])
@@ -1387,7 +1449,8 @@ def mark_razorpay_payment_failed(
 
     # 5. Fetch actual payment details from Razorpay.
     razorpay_payment = razorpay_client.payment.fetch(
-        razorpay_payment_id
+        razorpay_payment_id,
+        timeout=(3.05, 10),
     )
 
     # 6. Validate payment details.
@@ -1445,100 +1508,119 @@ def mark_razorpay_payment_failed(
 
 
 
-@transaction.atomic
 def retry_razorpay_payment(user, order_id):
     """
     Initialize a new Razorpay Checkout session for an existing VECTIS order.
     """
+    expired_reservation = False
 
-    try:
-        order = (
-            Order.objects
+    with transaction.atomic():
+        try:
+            order = (
+                Order.objects
+                .select_for_update()
+                .get(id=order_id, user=user)
+            )
+        except Order.DoesNotExist:
+            raise ValidationError({
+                "order": "Order not found."
+            })
+
+        # Validate payment method.
+        if order.payment_method != Order.PaymentMethod.RAZORPAY:
+            raise ValidationError({
+                "payment": "This order does not use Razorpay."
+            })
+
+        # Validate order status.
+        if order.order_status == Order.OrderStatus.CANCELLED:
+            raise ValidationError({
+                "order": "Cancelled orders cannot be paid."
+            })
+
+        # Validate payment status.
+        if order.payment_status == Order.PaymentStatus.PAID:
+            raise ValidationError({
+                "payment": "This order has already been paid."
+            })
+
+        payments = list(
+            Payment.objects
             .select_for_update()
-            .get(id=order_id, user=user)
+            .filter(
+                order=order,
+                payment_method=Payment.PaymentMethod.RAZORPAY,
+            )
+            .order_by("-created_at")
         )
-    except Order.DoesNotExist:
-        raise ValidationError({
-            "order": "Order not found."
-        })
 
-    # Validate payment method.
-    if order.payment_method != Order.PaymentMethod.RAZORPAY:
-        raise ValidationError({
-            "payment": "This order does not use Razorpay."
-        })
+        if any(
+            payment.status == Payment.PaymentStatus.SUCCESS
+            for payment in payments
+        ):
+            raise ValidationError({
+                "payment": "This order has already been paid."
+            })
 
-    # Validate order status.
-    if order.order_status == Order.OrderStatus.CANCELLED:
-        raise ValidationError({
-            "order": "Cancelled orders cannot be paid."
-        })
+        # Validate stock reservation.
+        if (
+            order.stock_reservation_status
+            != Order.StockReservationStatus.ACTIVE
+            or order.reservation_expires_at is None
+            or order.reservation_expires_at <= timezone.now()
+        ):
+            expired_reservation = True
+        else:
+            pending_payments = [
+                payment for payment in payments
+                if payment.status == Payment.PaymentStatus.PENDING
+            ]
 
-    # Validate payment status.
-    if order.payment_status == Order.PaymentStatus.PAID:
-        raise ValidationError({
-            "payment": "This order has already been paid."
-        })
+            if len(pending_payments) > 1:
+                raise ValidationError({
+                    "payment": "Multiple pending payment attempts found. Manual reconciliation is required."
+                })
 
-    # Validate stock reservation.
-    if (
-        order.stock_reservation_status
-        != Order.StockReservationStatus.ACTIVE
-        or order.reservation_expires_at is None
-        or order.reservation_expires_at <= timezone.now()
-    ):
-        cancel_order(order_id=order_id, user=user, cancellation_reason="The stock reservation has expired. Order is cancelled")
+            if pending_payments:
+                payment = pending_payments[0]
+            else:
+                payment = Payment.objects.create(
+                    order=order,
+                    payment_method=Payment.PaymentMethod.RAZORPAY,
+                    amount=order.total_amount,
+                    status=Payment.PaymentStatus.PENDING,
+                )
+
+                if order.payment_status != Order.PaymentStatus.PENDING:
+                    order.payment_status = Order.PaymentStatus.PENDING
+                    order.save(update_fields=["payment_status", "updated_at"])
+
+            # Initialize or recover the Razorpay order.
+            razorpay_order = create_razorpay_order(
+                order=order,
+                payment=payment,
+            )
+
+            return order, payment, razorpay_order
+
+    if expired_reservation:
+        # Run expiry outside the detection transaction so cancellation and
+        # stock release commit idempotently with independent row locking.
+        expire_unpaid_razorpay_order(order_id)
+
+        refreshed_order = (
+            Order.objects
+            .filter(id=order_id, user=user)
+            .first()
+        )
+        if (
+            refreshed_order
+            and refreshed_order.payment_status == Order.PaymentStatus.PAID
+        ):
+            raise ValidationError({
+                "payment": "This order has already been paid."
+            })
+
         raise ValidationError({
             "order": "The stock reservation has expired. Payment cannot be retried."
         })
-
-    
-    payments = list(
-        Payment.objects
-        .select_for_update()
-        .filter(
-            order=order,
-            payment_method=Payment.PaymentMethod.RAZORPAY,
-        )
-        .order_by("-created_at")
-    )
-
-    if any(
-        payment.status == Payment.PaymentStatus.SUCCESS
-        for payment in payments
-    ):
-        raise ValidationError({
-            "payment": "This order has already been paid."
-        })
-
-    pending_payments = [
-        payment for payment in payments
-        if payment.status == Payment.PaymentStatus.PENDING
-    ]
-
-    if len(pending_payments) > 1:
-        raise ValidationError({
-            "payment": "Multiple pending payment attempts found. Manual reconciliation is required."
-        })
-
-    if pending_payments:
-        payment = pending_payments[0]
-    else:
-        payment = Payment.objects.create(
-            order=order,
-            payment_method=Payment.PaymentMethod.RAZORPAY,
-            amount=order.total_amount,
-            status=Payment.PaymentStatus.PENDING,
-        )
-
-        if order.payment_status != Order.PaymentStatus.PENDING:
-            order.payment_status = Order.PaymentStatus.PENDING
-            order.save(update_fields=["payment_status", "updated_at"])
-
-    # Initialize or recover the Razorpay order.
-    razorpay_order = create_razorpay_order(
-        order=order,
-        payment=payment,
-    )
-
-    return order, payment, razorpay_order

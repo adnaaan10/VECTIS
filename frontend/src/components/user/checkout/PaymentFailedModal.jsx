@@ -3,8 +3,7 @@ import { AlertCircle } from "lucide-react";
 
 const PaymentFailedModal = ({
     isOpen,
-    onViewOrder,
-    onClose,
+    onViewOrder
 }) => {
     if (!isOpen) return null;
 
@@ -42,14 +41,6 @@ const PaymentFailedModal = ({
                     className="mt-6 w-full bg-black px-6 py-3 text-xs font-bold uppercase tracking-widest text-white transition hover:bg-gray-800"
                 >
                     View Order Details
-                </button>
-
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="mt-3 w-full border border-gray-300 px-6 py-3 text-xs font-bold uppercase tracking-widest text-gray-700 transition hover:bg-gray-50"
-                >
-                    Close
                 </button>
             </div>
         </div>

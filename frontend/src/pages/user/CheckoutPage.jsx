@@ -26,9 +26,9 @@ const CheckoutPage = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    const [summary,setSummary] = useState(null);
-    const [summaryLoading,setSummaryLoading] = useState(false);
-    const [summaryError,setSummaryError] = useState("");
+    const [summary, setSummary] = useState(null);
+    const [summaryLoading, setSummaryLoading] = useState(false);
+    const [summaryError, setSummaryError] = useState("");
 
     const [couponCode, setCouponCode] = useState("");
     const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -47,13 +47,13 @@ const CheckoutPage = () => {
     const [showPaymentFailedModal, setShowPaymentFailedModal] = useState(false);
     const [failedOrderId, setFailedOrderId] = useState(null);
 
-    const fetchCheckoutSummary = useCallback(async (addressId,couponCode = null) => {
+    const fetchCheckoutSummary = useCallback(async (addressId, couponCode = null) => {
         try {
             setSummaryLoading(true);
             setSummary(null)
             setSummaryError("");
 
-            const data = await checkoutService.getCheckoutSummary(addressId,couponCode);
+            const data = await checkoutService.getCheckoutSummary(addressId, couponCode);
 
             setSummary(data);
             return data;
@@ -71,7 +71,7 @@ const CheckoutPage = () => {
         } finally {
             setSummaryLoading(false);
         }
-    },[])
+    }, [])
 
 
     const handleApplyCoupon = async () => {
@@ -107,7 +107,7 @@ const CheckoutPage = () => {
                 err.response?.data?.coupon_user_per_limit ||
                 "Unable to apply coupon."
             );
-            
+
         } finally {
             setCouponLoading(false);
         }
@@ -272,7 +272,7 @@ const CheckoutPage = () => {
                         err.response?.data?.payment ||
                         "Payment verification failed. Please check your order details."
                     );
-                }finally{
+                } finally {
                     setVerifyingPayment(false);
                     setPaymentInProgress(false);
                 }
@@ -286,7 +286,7 @@ const CheckoutPage = () => {
                     setFailedOrderId(data.order_id);
                     setShowPaymentFailedModal(true);
                 },
-            },  
+            },
 
             theme: {
                 color: "#000000",
@@ -296,7 +296,7 @@ const CheckoutPage = () => {
         try {
             const razorpay = new window.Razorpay(options);
 
-           
+
             razorpay.on("payment.failed", async function (response) {
                 console.log("Razorpay payment failed:", response);
 
@@ -353,7 +353,7 @@ const CheckoutPage = () => {
     };
 
 
-    
+
     const handlePlaceOrder = async () => {
         if (!selectedAddressId) {
             setOrderError("Please select a delivery address.");
@@ -515,7 +515,7 @@ const CheckoutPage = () => {
                                 onSelect={(addressId) => {
                                     sessionStorage.setItem("checkoutAddressId", addressId);
                                     setSelectedAddressId(addressId);
-                                    fetchCheckoutSummary(addressId,appliedCoupon);
+                                    fetchCheckoutSummary(addressId, appliedCoupon);
                                 }}
                             />
                         )}
@@ -599,7 +599,7 @@ const CheckoutPage = () => {
                         onPlaceOrder={handlePlaceOrder}
                         placingOrder={placingOrder}
                         verifyingPayment={verifyingPayment}
-                        paymentInProgress ={paymentInProgress}
+                        paymentInProgress={paymentInProgress}
                         orderError={orderError}
                     />
                 </div>
@@ -620,7 +620,6 @@ const CheckoutPage = () => {
                     setShowPaymentFailedModal(false);
                     navigate(`/account/orders/${failedOrderId}/`);
                 }}
-                onClose={() => setShowPaymentFailedModal(false)}
             />
         </main>
     );

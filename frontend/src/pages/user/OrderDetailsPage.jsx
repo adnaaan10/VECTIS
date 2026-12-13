@@ -1,7 +1,7 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, LoaderCircle, RefreshCw, AlertCircle, X, Ban, RotateCcw  } from "lucide-react";
+import { ArrowLeft, LoaderCircle, RefreshCw, AlertCircle, Ban, RotateCcw } from "lucide-react";
 import { toast } from "react-toastify";
 
 import AccountLayout from "../../components/user/profile/AccountLayout";
@@ -9,6 +9,47 @@ import orderService from "../../services/orderService/orderService";
 import SmartImage from "../../components/common/SmartImage";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import loadRazorpayScript from "../../utils/razorpay";
+
+const extractErrorMessage = (err, fallback) => {
+    const data = err?.response?.data;
+    if (!data) return fallback;
+
+    const extractFromValue = (value) => {
+        if (typeof value === "string") {
+            return value.trim() || null;
+        }
+        if (Array.isArray(value)) {
+            for (const item of value) {
+                const extracted = extractFromValue(item);
+                if (extracted) return extracted;
+            }
+            return null;
+        }
+        if (value && typeof value === "object") {
+            const priorityKeys = [
+                "detail",
+                "message",
+                "order",
+                "payment",
+                "error",
+                "non_field_errors",
+            ];
+            for (const key of priorityKeys) {
+                if (Object.prototype.hasOwnProperty.call(value, key)) {
+                    const extracted = extractFromValue(value[key]);
+                    if (extracted) return extracted;
+                }
+            }
+            for (const nestedValue of Object.values(value)) {
+                const extracted = extractFromValue(nestedValue);
+                if (extracted) return extracted;
+            }
+        }
+        return null;
+    };
+
+    return extractFromValue(data) || fallback;
+};
 
 const formatDate = (date) => {
     return new Date(date).toLocaleDateString("en-IN", {
@@ -36,36 +77,141 @@ const OrderDetailsPage = () => {
     const [cancelling, setCancelling] = useState(false);
     const [retryingPayment, setRetryingPayment] = useState(false);
     const [paymentError, setPaymentError] = useState("");
+    const [now, setNow] = useState(() => Date.now());
+
+    const isMountedRef = useRef(false);
+    const latestOrderRequestIdRef = useRef(0);
 
     const cancellableStatuses = ["PLACED", "CONFIRMED", "PROCESSING"];
 
     const canCancelOrder = cancellableStatuses.includes(order?.order_status);
 
-    const canRetryPayment =(
+    const reservationExpiresAtMs = order?.reservation_expires_at
+        ? new Date(order.reservation_expires_at).getTime()
+        : NaN;
+
+    const canRetryPayment =
         order?.payment_method === "RAZORPAY" &&
         ["PENDING", "FAILED"].includes(order.payment_status) &&
         order.order_status !== "CANCELLED" &&
         order.stock_reservation_status === "ACTIVE" &&
-        order.reservation_expires_at &&
-        new Date(order.reservation_expires_at).getTime() > Date.now()
-    )
+        !Number.isNaN(reservationExpiresAtMs) &&
+        reservationExpiresAtMs > now;
 
+    const showReconciliationWarning =
+        order?.order_status === "CANCELLED" &&
+        order?.payment_status === "PAID";
 
-    const fetchOrderDetails = useCallback(async () => {
+    useEffect(() => {
+        isMountedRef.current = true;
+        const requestCounter = latestOrderRequestIdRef;
+
+        return () => {
+            isMountedRef.current = false;
+            requestCounter.current += 1;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (
+            order?.payment_method !== "RAZORPAY" ||
+            !["PENDING", "FAILED"].includes(order?.payment_status) ||
+            order?.order_status === "CANCELLED" ||
+            order?.stock_reservation_status !== "ACTIVE" ||
+            Number.isNaN(reservationExpiresAtMs)
+        ) {
+            return;
+        }
+
+        const intervalId = setInterval(() => {
+            const current = Date.now();
+            setNow(current);
+
+            if (current >= reservationExpiresAtMs) {
+                clearInterval(intervalId);
+            }
+        }, 1000);
+
+        return () => clearInterval(intervalId);
+    }, [
+        order?.payment_method,
+        order?.payment_status,
+        order?.order_status,
+        order?.stock_reservation_status,
+        reservationExpiresAtMs,
+    ]);
+
+    const fetchOrderDetails = useCallback(async (isCancelled = () => false) => {
+        const requestId = ++latestOrderRequestIdRef.current;
+
         try {
             setLoading(true);
             setError("");
 
             const data = await orderService.getOrderDetails(orderId);
+            if (
+                isCancelled() ||
+                !isMountedRef.current ||
+                requestId !== latestOrderRequestIdRef.current
+            ) {
+                return null;
+            }
+
             setOrder(data);
+            setNow(Date.now());
+            return data;
         } catch (err) {
+            if (
+                isCancelled() ||
+                !isMountedRef.current ||
+                requestId !== latestOrderRequestIdRef.current
+            ) {
+                return null;
+            }
+
             setOrder(null);
             setError(
-                err.response?.data?.detail ||
-                "Unable to load order details. Please try again."
+                extractErrorMessage(
+                    err,
+                    "Unable to load order details. Please try again."
+                )
             );
+            return null;
         } finally {
-            setLoading(false);
+            if (
+                !isCancelled() &&
+                isMountedRef.current &&
+                requestId === latestOrderRequestIdRef.current
+            ) {
+                setLoading(false);
+            }
+        }
+    }, [orderId]);
+
+    const refreshOrderDetails = useCallback(async () => {
+        const requestId = ++latestOrderRequestIdRef.current;
+
+        try {
+            const data = await orderService.getOrderDetails(orderId);
+
+            if (
+                !isMountedRef.current ||
+                requestId !== latestOrderRequestIdRef.current
+            ) {
+                return null;
+            }
+
+            setOrder(data);
+            setError("");
+            setNow(Date.now());
+            return data;
+        } finally {
+            if (
+                isMountedRef.current &&
+                requestId === latestOrderRequestIdRef.current
+            ) {
+                setLoading(false);
+            }
         }
     }, [orderId]);
 
@@ -95,6 +241,8 @@ const OrderDetailsPage = () => {
                 );
             }
 
+            if (!isMountedRef.current) return;
+
             toast.success(
                 cancellation.type === "ORDER"
                     ? "Order cancelled successfully."
@@ -104,17 +252,13 @@ const OrderDetailsPage = () => {
             closeCancellationDialog();
             await fetchOrderDetails();
         } catch (err) {
-            const errorData = err.response?.data;
-
-            const errorMessage =
-                errorData?.detail ||
-                errorData?.order ||
-                errorData?.item ||
-                "Unable to cancel. Please try again.";
-
-            toast.error(errorMessage);
+            toast.error(
+                extractErrorMessage(err, "Unable to cancel. Please try again.")
+            );
         } finally {
-            setCancelling(false);
+            if (isMountedRef.current) {
+                setCancelling(false);
+            }
         }
     };
 
@@ -124,11 +268,12 @@ const OrderDetailsPage = () => {
             setPaymentError("");
 
             const data = await orderService.retryRazorpayPayment(orderId);
-            console.log("Retry payment response:", data);
+            if (!isMountedRef.current) return;
 
             const isScriptLoaded = await loadRazorpayScript();
+            if (!isMountedRef.current) return;
 
-            if (!isScriptLoaded) {
+            if (!isScriptLoaded || !window.Razorpay) {
                 setPaymentError(
                     "Unable to load Razorpay Checkout. Please try again."
                 );
@@ -142,6 +287,9 @@ const OrderDetailsPage = () => {
                 return;
             }
 
+            let paymentHandled = false;
+            let paymentFailedInModal = false;
+
             const options = {
                 key: data.razorpay.key_id,
                 amount: data.razorpay.amount,
@@ -151,37 +299,99 @@ const OrderDetailsPage = () => {
                 order_id: data.razorpay.order_id,
 
                 handler: async function (response) {
+                    paymentHandled = true;
+
                     try {
-                        setPaymentError("");
+                        const verifyResult =
+                            await orderService.verifyRazorpayPayment(orderId, {
+                                razorpay_payment_id: response.razorpay_payment_id,
+                                razorpay_order_id: response.razorpay_order_id,
+                                razorpay_signature: response.razorpay_signature,
+                            });
 
-                        await orderService.verifyRazorpayPayment(orderId, {
-                            razorpay_payment_id: response.razorpay_payment_id,
-                            razorpay_order_id: response.razorpay_order_id,
-                            razorpay_signature: response.razorpay_signature,
-                        });
+                        let updatedOrder = null;
+                        try {
+                            updatedOrder = await refreshOrderDetails();
+                        } catch (refreshErr) {
+                            console.error(
+                                "Failed to refresh order after verification:",
+                                refreshErr
+                            );
+                        }
 
-                        const updatedOrder =
-                            await orderService.getOrderDetails(orderId);
+                        if (!isMountedRef.current) return;
 
-                        setOrder(updatedOrder);
+                        const authoritativeOrderStatus =
+                            updatedOrder?.order_status ??
+                            verifyResult?.order_status;
+                        const authoritativePaymentStatus =
+                            updatedOrder?.payment_status ??
+                            verifyResult?.payment_status;
 
-                        toast.success("Payment completed successfully.");
+                        if (
+                            authoritativeOrderStatus === "CANCELLED" &&
+                            authoritativePaymentStatus === "PAID"
+                        ) {
+                            const reconciliationMessage =
+                                verifyResult?.message ||
+                                "Payment was captured, but the stock reservation expired. Please contact support for reconciliation.";
+                            setPaymentError(reconciliationMessage);
+                            toast.warning(reconciliationMessage);
+                        } else if (authoritativeOrderStatus === "CANCELLED") {
+                            const cancelledMessage =
+                                verifyResult?.message ||
+                                "This order is cancelled and payment was not captured.";
+                            setPaymentError(cancelledMessage);
+                            toast.error(cancelledMessage);
+                        } else {
+                            setPaymentError("");
+                            toast.success(
+                                verifyResult?.message ||
+                                    "Payment completed successfully."
+                            );
+                        }
                     } catch (err) {
                         console.error("Payment verification failed:", err);
 
-                        setPaymentError(
-                            err.response?.data?.message ||
-                            err.response?.data?.payment ||
-                            "Payment verification failed. Please check your order details."
-                        );
+                        if (isMountedRef.current) {
+                            setPaymentError(
+                                extractErrorMessage(
+                                    err,
+                                    "Payment verification failed. Please check your order details."
+                                )
+                            );
+                        }
                     } finally {
-                        setRetryingPayment(false);
+                        if (isMountedRef.current) {
+                            setRetryingPayment(false);
+                        }
                     }
                 },
 
                 modal: {
-                    ondismiss: function () {
-                        setRetryingPayment(false);
+                    ondismiss: async function () {
+                        if (paymentHandled) return;
+
+                        if (paymentFailedInModal) {
+                            return;
+                        }
+
+                        if (isMountedRef.current) {
+                            setPaymentError("");
+                        }
+
+                        try {
+                            await refreshOrderDetails();
+                        } catch (refreshErr) {
+                            console.error(
+                                "Failed to refresh order on modal dismiss:",
+                                refreshErr
+                            );
+                        } finally {
+                            if (isMountedRef.current) {
+                                setRetryingPayment(false);
+                            }
+                        }
                     },
                 },
 
@@ -193,39 +403,55 @@ const OrderDetailsPage = () => {
             const razorpay = new window.Razorpay(options);
 
             razorpay.on("payment.failed", async function (response) {
+                if (paymentHandled) return;
+                paymentFailedInModal = true;
+
                 const paymentId = response.error?.metadata?.payment_id;
                 const razorpayOrderId = response.error?.metadata?.order_id;
 
-                setPaymentError(
-                    response.error?.description ||
-                    "Payment failed. Please try again."
-                );
-
-                if (!paymentId || !razorpayOrderId) {
-                    console.error("Razorpay failure metadata is missing.");
-                    return;
+                if (isMountedRef.current) {
+                    setPaymentError(
+                        response.error?.description ||
+                        "Payment failed. Please try again."
+                    );
                 }
 
                 try {
-                    await orderService.markRazorpayPaymentFailed(orderId, {
-                        razorpay_payment_id: paymentId,
-                        razorpay_order_id: razorpayOrderId,
-                    });
-
-                    const updatedOrder =
-                        await orderService.getOrderDetails(orderId);
-
-                    setOrder(updatedOrder);
+                    if (paymentId && razorpayOrderId) {
+                        await orderService.markRazorpayPaymentFailed(orderId, {
+                            razorpay_payment_id: paymentId,
+                            razorpay_order_id: razorpayOrderId,
+                        });
+                    } else {
+                        console.error("Razorpay failure metadata is missing.");
+                    }
                 } catch (err) {
                     console.error(
                         "Failed to synchronize payment failure:",
                         err.response?.data || err
                     );
 
-                    setPaymentError(
-                        "Payment failed, but we couldn't update its status. " +
-                        "Please check your order details."
-                    );
+                    if (isMountedRef.current) {
+                        setPaymentError(
+                            extractErrorMessage(
+                                err,
+                                "Payment failed, but we couldn't update its status. Please check your order details."
+                            )
+                        );
+                    }
+                } finally {
+                    try {
+                        await refreshOrderDetails();
+                    } catch (refreshErr) {
+                        console.error(
+                            "Failed to refresh order after payment failure:",
+                            refreshErr
+                        );
+                    } finally {
+                        if (isMountedRef.current) {
+                            setRetryingPayment(false);
+                        }
+                    }
                 }
             });
 
@@ -234,19 +460,36 @@ const OrderDetailsPage = () => {
         } catch (err) {
             console.error("Retry payment failed:", err);
 
-            setPaymentError(
-                err.response?.data?.detail ||
-                err.response?.data?.payment ||
-                err.response?.data?.error ||
-                "Unable to retry payment. Please try again."
-            );
+            if (isMountedRef.current) {
+                setPaymentError(
+                    extractErrorMessage(
+                        err,
+                        "Unable to retry payment. Please try again."
+                    )
+                );
+            }
 
-            setRetryingPayment(false);
+            try {
+                await refreshOrderDetails();
+            } catch (refreshErr) {
+                console.error(
+                    "Failed to refresh order after retry error:",
+                    refreshErr
+                );
+            } finally {
+                if (isMountedRef.current) {
+                    setRetryingPayment(false);
+                }
+            }
         }
     };
 
     useEffect(() => {
-        fetchOrderDetails();
+        let ignore = false;
+        fetchOrderDetails(() => ignore);
+        return () => {
+            ignore = true;
+        };
     }, [fetchOrderDetails]);
 
     return (
@@ -270,7 +513,7 @@ const OrderDetailsPage = () => {
 
                         <button
                             type="button"
-                            onClick={fetchOrderDetails}
+                            onClick={() => fetchOrderDetails()}
                             className="mt-4 inline-flex items-center gap-2 bg-black px-5 py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-gray-800"
                         >
                             <RefreshCw size={14} />
@@ -342,8 +585,13 @@ const OrderDetailsPage = () => {
                             <p className="mt-2 text-xs text-gray-500">
                                 Placed on {formatDate(order.created_at)}
                             </p>
+                            {showReconciliationWarning && (
+                                <p className="mt-3 bg-amber-50 p-3 text-xs font-medium text-amber-800">
+                                    Payment was captured, but the stock reservation expired and this order was cancelled. Please contact support for reconciliation.
+                                </p>
+                            )}
                             {paymentError && (
-                                <p className="text-sm text-red-600">
+                                <p className="mt-2 text-sm text-red-600">
                                     {paymentError}
                                 </p>
                             )}
@@ -547,23 +795,6 @@ const OrderDetailsPage = () => {
                                         {order.payment_status?.replaceAll("_", " ")}
                                     </span>
                                 </div>
-
-                                {paymentError && (
-                                    <p className="text-sm text-red-600">
-                                        {paymentError}
-                                    </p>
-                                )}
-
-                                {canRetryPayment && (
-                                    <button
-                                        type="button"
-                                        onClick={handleRetryPayment}
-                                        disabled={retryingPayment}
-                                        className="mt-4 w-full bg-black px-5 py-3 text-sm font-semibold uppercase tracking-wider text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-                                    >
-                                        {retryingPayment ? "Processing..." : "Retry Payment"}
-                                    </button>
-                                )}
 
                                 <div className="flex justify-between gap-4 text-sm">
                                     <span className="text-gray-500">Order Status</span>
