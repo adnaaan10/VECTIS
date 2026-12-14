@@ -108,7 +108,7 @@ class CartItemView(APIView):
 
                 if new_quantity > 10:
                     raise ValidationError({
-                        "quantity": "You can add a maximum of 10 units of this variant."
+                        "quantity": "You can only add a maximum of 10 units of this variant to the cart."
                     })
 
                 cart_item.quantity = new_quantity

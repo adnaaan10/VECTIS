@@ -7,6 +7,7 @@ import SmartImage from "./SmartImage";
 import { useWishlist } from "../../context/WishlistContext";
 import { useAuth } from "../../context/AuthContext";
 import wishlistService from "../../services/WishlistService/wishlistService";
+import { toast } from "react-toastify";
 
 const ProductCard = ({ product }) => {
 
@@ -63,8 +64,10 @@ const ProductCard = ({ product }) => {
 
         if (liked) {
             await wishlistService.removeWishlistItem(wishlistItem.id);
+            toast.error("Product removed from the wishlist");
         } else {
             await wishlistService.addWishlistItem(product.id);
+            toast.success("Product added to the wishlist successfully");
         }
 
         await fetchWishlist();

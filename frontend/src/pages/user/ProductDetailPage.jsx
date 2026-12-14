@@ -12,6 +12,7 @@ import ProductImageZoom from "../../components/common/ProductImageZoom";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import cartService from "../../services/CartService/cartService";
 import { useCart } from "../../context/CartContext";
+import { toast } from "react-toastify";
 
 const ProductDetailPage = () => {
     const { productId } = useParams();
@@ -84,6 +85,7 @@ const ProductDetailPage = () => {
             } else {
                 setCartError(
                     err.response?.data?.detail ||
+                    err.response?.data?.quantity ||
                     "Unable to add this product to your cart."
                 );
             }
@@ -141,11 +143,18 @@ const ProductDetailPage = () => {
             setWishlistLoadingAction(true);
             setWishlistError("");
 
-            const updatedWishlist = isWishlisted
-                ? await wishlistService.removeWishlistItem(wishlistItem.id)
-                : await wishlistService.addWishlistItem(productId);
+            let updatedWishlist;
+
+            if (isWishlisted) {
+                updatedWishlist = await wishlistService.removeWishlistItem(wishlistItem.id);
+                toast.error("Product removed from the wishlist");
+            } else {
+                updatedWishlist = await wishlistService.addWishlistItem(productId);
+                toast.success("Product added to the wishlist successfully");
+            }
 
             setWishlist(updatedWishlist);
+
         } catch (err) {
             setWishlistError(
                 err.response?.data?.detail ||

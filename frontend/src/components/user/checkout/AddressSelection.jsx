@@ -6,6 +6,7 @@ const AddressSelection = ({
     addresses,
     selectedAddressId,
     onSelect,
+    onAddAddress,
 }) => {
     const getAddressIcon = (type) => {
         switch (type) {
@@ -31,12 +32,22 @@ const AddressSelection = ({
                     Add a delivery address before continuing.
                 </p>
 
-                <Link
-                    to="/account/addresses/"
-                    className="mt-5 inline-flex bg-black px-6 py-3 text-xs font-bold uppercase tracking-widest text-white hover:bg-gray-800"
-                >
-                    Add Address
-                </Link>
+                {onAddAddress ? (
+                    <button
+                        type="button"
+                        onClick={onAddAddress}
+                        className="mt-5 inline-flex bg-black px-6 py-3 text-xs font-bold uppercase tracking-widest text-white hover:bg-gray-800"
+                    >
+                        Add Address
+                    </button>
+                ) : (
+                    <Link
+                        to="/account/addresses/"
+                        className="mt-5 inline-flex bg-black px-6 py-3 text-xs font-bold uppercase tracking-widest text-white hover:bg-gray-800"
+                    >
+                        Add Address
+                    </Link>
+                )}
             </div>
         );
     }

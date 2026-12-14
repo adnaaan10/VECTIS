@@ -103,7 +103,7 @@ def calculate_coupon_discount(coupon_code, subtotal,user):
     user_coupon_redemption_count = CouponRedemption.objects.filter(order__user=user,coupon=coupon).exclude(
         order__order_status=Order.OrderStatus.CANCELLED).count()
 
-    if user_coupon_redemption_count >= coupon.per_user_limit:
+    if coupon.per_user_limit is not None and user_coupon_redemption_count >= coupon.per_user_limit:
         raise ValidationError({
             "coupon_user_per_limit":"You have reached the usage limit for this coupon."
         }) 

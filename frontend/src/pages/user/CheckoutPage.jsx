@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
     ArrowLeft,
     MapPin,
@@ -9,16 +9,53 @@ import {
     LoaderCircle,
     AlertCircle,
 } from "lucide-react";
+import { toast } from "react-toastify";
 
 import AddressSelection from "../../components/user/checkout/AddressSelection";
-import { getAddresses } from "../../services/UserService/addressService";
+import AddressForm from "../../components/user/address/AddressForm";
+import {
+    getAddresses,
+    createAddress,
+} from "../../services/UserService/addressService";
 import checkoutService from "../../services/checkoutService/checkoutService";
 import OrderSummary from "../../components/user/checkout/OrderSummary";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
-import { useNavigate } from "react-router-dom";
 import orderService from "../../services/orderService/orderService";
 import loadRazorpayScript from "../../utils/razorpay";
 import PaymentFailedModal from "../../components/user/checkout/PaymentFailedModal";
+
+const extractAddressError = (err, fallback) => {
+    const data = err?.response?.data;
+    if (!data) return fallback;
+
+    const extractFromValue = (value) => {
+        if (typeof value === "string") {
+            return value.trim() || null;
+        }
+        if (Array.isArray(value)) {
+            for (const item of value) {
+                const extracted = extractFromValue(item);
+                if (extracted) return extracted;
+            }
+            return null;
+        }
+        if (value && typeof value === "object") {
+            for (const key of ["detail", "message", "error", "non_field_errors"]) {
+                if (Object.prototype.hasOwnProperty.call(value, key)) {
+                    const extracted = extractFromValue(value[key]);
+                    if (extracted) return extracted;
+                }
+            }
+            for (const nestedValue of Object.values(value)) {
+                const extracted = extractFromValue(nestedValue);
+                if (extracted) return extracted;
+            }
+        }
+        return null;
+    };
+
+    return extractFromValue(data) || fallback;
+};
 
 const CheckoutPage = () => {
     const [addresses, setAddresses] = useState([]);
@@ -46,6 +83,9 @@ const CheckoutPage = () => {
 
     const [showPaymentFailedModal, setShowPaymentFailedModal] = useState(false);
     const [failedOrderId, setFailedOrderId] = useState(null);
+
+    const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
+    const [creatingAddress, setCreatingAddress] = useState(false);
 
     const fetchCheckoutSummary = useCallback(async (addressId, couponCode = null) => {
         try {
@@ -198,6 +238,86 @@ const CheckoutPage = () => {
     const handleCouponCodeChange = (value) => {
         setCouponCode(value);
         setCouponError("");
+    };
+
+    const handleOpenAddressModal = () => {
+        if (
+            placingOrder ||
+            paymentInProgress ||
+            verifyingPayment ||
+            creatingAddress
+        ) {
+            return;
+        }
+
+        setIsAddressModalOpen(true);
+    };
+
+    const handleCloseAddressModal = () => {
+        if (creatingAddress) return;
+        setIsAddressModalOpen(false);
+    };
+
+    const handleCreateAddress = async (formData) => {
+        if (creatingAddress) return;
+
+        setCreatingAddress(true);
+
+        try {
+            let createdAddress;
+
+            try {
+                createdAddress = await createAddress(formData);
+            } catch (err) {
+                toast.error(
+                    extractAddressError(
+                        err,
+                        "Unable to save address. Please try again."
+                    )
+                );
+                return;
+            }
+
+            if (!createdAddress?.id) {
+                console.error(
+                    "Unexpected createAddress response:",
+                    createdAddress
+                );
+                toast.error(
+                    "Address was created, but its ID could not be retrieved."
+                );
+                return;
+            }
+
+            const newAddressId = createdAddress.id;
+
+            setIsAddressModalOpen(false);
+            sessionStorage.setItem("checkoutAddressId", newAddressId);
+            setSelectedAddressId(newAddressId);
+            toast.success("Address added successfully.");
+
+            try {
+                setError("");
+                const updatedAddresses = await getAddresses();
+                setAddresses(updatedAddresses);
+            } catch (refreshErr) {
+                setAddresses((prev) =>
+                    prev.some((address) => address.id === createdAddress.id)
+                        ? prev
+                        : [createdAddress, ...prev]
+                );
+                setError(
+                    extractAddressError(
+                        refreshErr,
+                        "Address was saved, but we couldn't refresh your saved addresses."
+                    )
+                );
+            }
+
+            await fetchCheckoutSummary(newAddressId, appliedCoupon);
+        } finally {
+            setCreatingAddress(false);
+        }
     };
 
 
@@ -481,12 +601,19 @@ const CheckoutPage = () => {
                                 </p>
                             </div>
 
-                            <Link
-                                to="/account/addresses/"
-                                className="text-xs font-semibold uppercase tracking-wider text-gray-600 underline underline-offset-4 hover:text-black"
+                            <button
+                                type="button"
+                                onClick={handleOpenAddressModal}
+                                disabled={
+                                    placingOrder ||
+                                    paymentInProgress ||
+                                    verifyingPayment ||
+                                    creatingAddress
+                                }
+                                className="text-xs font-semibold uppercase tracking-wider text-gray-600 underline underline-offset-4 hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                Manage Addresses
-                            </Link>
+                                Create Address
+                            </button>
                         </div>
 
                         {error && (
@@ -517,6 +644,7 @@ const CheckoutPage = () => {
                                     setSelectedAddressId(addressId);
                                     fetchCheckoutSummary(addressId, appliedCoupon);
                                 }}
+                                onAddAddress={handleOpenAddressModal}
                             />
                         )}
 
@@ -621,6 +749,15 @@ const CheckoutPage = () => {
                     navigate(`/account/orders/${failedOrderId}/`);
                 }}
             />
+
+            {isAddressModalOpen && (
+                <AddressForm
+                    address={null}
+                    onSubmit={handleCreateAddress}
+                    onCancel={handleCloseAddressModal}
+                    submitting={creatingAddress}
+                />
+            )}
         </main>
     );
 };
