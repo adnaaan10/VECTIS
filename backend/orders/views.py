@@ -30,7 +30,9 @@ from .services import (
     mark_razorpay_payment_failed)
 from .models import Order,Payment
 from .pagination import OrderPagination
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from .invoice_service import generate_order_invoice_pdf
 
 import logging
 import requests
@@ -383,6 +385,30 @@ class MyOrderDetailView(APIView):
         serializer = OrderDetailSerializer(order)
 
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class DownloadOrderInvoiceView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, order_id):
+        order = get_object_or_404(
+            Order.objects
+            .filter(user=request.user)
+            .select_related(
+                "user",
+                "shipping_address",
+                "coupon_redemption__coupon",
+            )
+            .prefetch_related("items", "payments"),
+            id=order_id,
+        )
+
+        pdf_bytes = generate_order_invoice_pdf(order)
+        filename = f"INV-{order.order_number}.pdf"
+
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
 

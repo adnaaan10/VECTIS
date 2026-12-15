@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, LoaderCircle, RefreshCw, AlertCircle, Ban, RotateCcw } from "lucide-react";
+import { ArrowLeft, LoaderCircle, RefreshCw, AlertCircle, Ban, RotateCcw, Download } from "lucide-react";
 import { toast } from "react-toastify";
 
 import AccountLayout from "../../components/user/profile/AccountLayout";
@@ -51,6 +51,24 @@ const extractErrorMessage = (err, fallback) => {
     return extractFromValue(data) || fallback;
 };
 
+const extractBlobErrorMessage = async (err, fallback) => {
+    const data = err?.response?.data;
+    if (data instanceof Blob) {
+        try {
+            const text = await data.text();
+            const parsed = JSON.parse(text);
+            return extractErrorMessage(
+                { ...err, response: { ...err.response, data: parsed } },
+                fallback
+            );
+        } catch {
+            return fallback;
+        }
+    }
+
+    return extractErrorMessage(err, fallback);
+};
+
 const formatDate = (date) => {
     return new Date(date).toLocaleDateString("en-IN", {
         day: "2-digit",
@@ -77,6 +95,7 @@ const OrderDetailsPage = () => {
     const [cancelling, setCancelling] = useState(false);
     const [retryingPayment, setRetryingPayment] = useState(false);
     const [paymentError, setPaymentError] = useState("");
+    const [downloadingInvoice, setDownloadingInvoice] = useState(false);
     const [now, setNow] = useState(() => Date.now());
 
     const isMountedRef = useRef(false);
@@ -101,6 +120,17 @@ const OrderDetailsPage = () => {
     const showReconciliationWarning =
         order?.order_status === "CANCELLED" &&
         order?.payment_status === "PAID";
+
+    const hasActiveItems = order?.items?.some(
+        (item) => item.item_status === "ACTIVE"
+    );
+
+    const canDownloadInvoice =
+        order?.order_status !== "CANCELLED" &&
+        Boolean(hasActiveItems) &&
+        ["PAID", "PARTIALLY_REFUNDED", "REFUNDED"].includes(
+            order?.payment_status
+        );
 
     useEffect(() => {
         isMountedRef.current = true;
@@ -258,6 +288,59 @@ const OrderDetailsPage = () => {
         } finally {
             if (isMountedRef.current) {
                 setCancelling(false);
+            }
+        }
+    };
+
+    const handleDownloadInvoice = async () => {
+        if (!order?.id || downloadingInvoice) return;
+
+        let blobUrl = null;
+        let link = null;
+
+        try {
+            setDownloadingInvoice(true);
+
+            const { blob, filename } = await orderService.downloadOrderInvoice(
+                order.id,
+                order.order_number
+            );
+
+            if (!(blob instanceof Blob) || blob.size === 0) {
+                throw new Error("Received empty invoice response.");
+            }
+
+            blobUrl = window.URL.createObjectURL(blob);
+            link = document.createElement("a");
+            link.href = blobUrl;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+
+            if (!isMountedRef.current) return;
+
+            toast.success("Invoice downloaded successfully.");
+        } catch (err) {
+            console.error("Failed to download invoice:", err);
+
+            const message = await extractBlobErrorMessage(
+                err,
+                "Unable to download invoice. Please try again."
+            );
+
+            if (isMountedRef.current) {
+                toast.error(message);
+            }
+        } finally {
+            if (link && link.parentNode) {
+                link.parentNode.removeChild(link);
+            }
+            if (blobUrl) {
+                const urlToRevoke = blobUrl;
+                setTimeout(() => window.URL.revokeObjectURL(urlToRevoke), 1000);
+            }
+            if (isMountedRef.current) {
+                setDownloadingInvoice(false);
             }
         }
     };
@@ -599,6 +682,24 @@ const OrderDetailsPage = () => {
 
                         {/* Action Buttons */}
                         <div className="flex shrink-0 flex-col gap-2 sm:min-w-44">
+                            {canDownloadInvoice && (
+                                <button
+                                    type="button"
+                                    onClick={handleDownloadInvoice}
+                                    disabled={downloadingInvoice}
+                                    className="inline-flex items-center justify-center gap-2 border border-black bg-white px-5 py-3 text-xs font-bold uppercase tracking-wider text-black transition-colors hover:bg-black hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {downloadingInvoice ? (
+                                        <LoaderCircle size={14} className="animate-spin" />
+                                    ) : (
+                                        <Download size={14} />
+                                    )}
+                                    {downloadingInvoice
+                                        ? "Preparing Invoice..."
+                                        : "Download Invoice"}
+                                </button>
+                            )}
+
                             {canRetryPayment && (
                                 <button
                                     type="button"

@@ -7,6 +7,7 @@ from .views import (
     CancelOrderItemView,
     CancelOrderView,
     MyOrderDetailView,
+    DownloadOrderInvoiceView,
     VerifyRazorpayPaymentView,
     RetryRazorpayPaymentView,
     RazorpayPaymentFailureView)
@@ -21,5 +22,6 @@ urlpatterns = [
     path("<uuid:order_id>/verify-payment/",VerifyRazorpayPaymentView.as_view(),name="verify-razorpay-payment"),
     path("<uuid:order_id>/retry-payment/",RetryRazorpayPaymentView.as_view(),name="retry-razorpay-payment"),
     path("<uuid:order_id>/payment-failed/",RazorpayPaymentFailureView.as_view(),name="razorpay-payment-failed"),
+    path("<uuid:order_id>/invoice/", DownloadOrderInvoiceView.as_view(), name="download-order-invoice"),
     path("<uuid:order_id>/", MyOrderDetailView.as_view(), name="order-detail"),
 ]
