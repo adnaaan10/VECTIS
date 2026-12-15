@@ -1,6 +1,8 @@
 from django.urls import path
 from .views import (
     ListCreateOrderView,
+    AdminOrderListView,
+    AdminOrderDetailView,
     OrderStatusUpdateView,
     CancelOrderItemView,
     CancelOrderView,
@@ -11,6 +13,8 @@ from .views import (
 
 urlpatterns = [
     path("", ListCreateOrderView.as_view(), name="create-order"),
+    path("admin/", AdminOrderListView.as_view(), name="admin-order-list"),
+    path("admin/<uuid:order_id>/", AdminOrderDetailView.as_view(), name="admin-order-detail"),
     path("admin/<uuid:order_id>/status/",OrderStatusUpdateView.as_view(),name="update-order-status"),
     path("<uuid:order_id>/items/<uuid:item_id>/cancel/",CancelOrderItemView.as_view(),name="cancel-order-item"),
     path("<uuid:order_id>/cancel/",CancelOrderView.as_view(),name="cancel-order"),

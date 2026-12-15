@@ -27,7 +27,7 @@ const NAV = [
     { label: "Brands", to: "/admin/brands", icon: Tag, enabled: true },
     { label: "Sizes", to: "/admin/sizes", icon: Ruler, enabled: true },
     { label: "Variants", to: "/admin/variants", icon: Boxes, enabled: false },
-    { label: "Orders", to: "/admin/orders", icon: ShoppingCart, enabled: false },
+    { label: "Orders", to: "/admin/orders", icon: ShoppingCart, enabled: true },
     { label: "Returns & Refunds", to: "/admin/returns", icon: Undo2, enabled: false },
     { label: "Coupons", to: "/admin/coupons", icon: Ticket, enabled: true },
     { label: "Customers", to: "/admin/customers", icon: Users, enabled: true },

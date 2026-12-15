@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Order,OrderItem,OrderAddress
+from .models import Order, OrderItem, OrderAddress, Payment
 from cloudinary.utils import cloudinary_url
 
 class CreateOrderSerializer(serializers.Serializer):
@@ -183,3 +183,115 @@ class RazorpayPaymentFailureSerializer(serializers.Serializer):
     razorpay_order_id = serializers.CharField(
         max_length=100
     )
+
+
+class AdminOrderListSerializer(serializers.ModelSerializer):
+    customer_id = serializers.UUIDField(source="user.id", read_only=True)
+    customer_name = serializers.SerializerMethodField()
+    customer_email = serializers.EmailField(source="user.email", read_only=True)
+    customer_phone = serializers.SerializerMethodField()
+    items_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Order
+        fields = [
+            "id",
+            "order_number",
+            "customer_id",
+            "customer_name",
+            "customer_email",
+            "customer_phone",
+            "items_count",
+            "subtotal",
+            "discount_amount",
+            "shipping_charge",
+            "total_amount",
+            "payment_method",
+            "payment_status",
+            "order_status",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_customer_name(self, obj):
+        full_name = f"{obj.user.first_name} {obj.user.last_name}".strip()
+        return full_name or obj.user.email
+
+    def get_customer_phone(self, obj):
+        if obj.user.phone:
+            return obj.user.phone
+
+        shipping_address = getattr(obj, "shipping_address", None)
+        return shipping_address.phone if shipping_address else ""
+
+
+class AdminOrderPaymentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Payment
+        fields = [
+            "id",
+            "payment_method",
+            "status",
+            "amount",
+            "transaction_id",
+            "razorpay_order_id",
+            "razorpay_payment_id",
+            "failure_reason",
+            "paid_at",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class AdminOrderDetailSerializer(serializers.ModelSerializer):
+    customer = serializers.SerializerMethodField()
+    coupon_code = serializers.SerializerMethodField()
+    items = OrderDetailItemSerializer(many=True, read_only=True)
+    shipping_address = OrderAddressSerializer(read_only=True, allow_null=True)
+    payments = AdminOrderPaymentSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Order
+        fields = [
+            "id",
+            "order_number",
+            "customer",
+            "subtotal",
+            "discount_amount",
+            "shipping_charge",
+            "total_amount",
+            "coupon_code",
+            "payment_method",
+            "payment_status",
+            "order_status",
+            "stock_reservation_status",
+            "reservation_expires_at",
+            "cancellation_reason",
+            "created_at",
+            "updated_at",
+            "shipping_address",
+            "items",
+            "payments",
+        ]
+
+    def get_customer(self, obj):
+        full_name = f"{obj.user.first_name} {obj.user.last_name}".strip()
+        shipping_address = getattr(obj, "shipping_address", None)
+        phone = obj.user.phone or (
+            shipping_address.phone if shipping_address else ""
+        )
+
+        return {
+            "id": str(obj.user.id),
+            "name": full_name or obj.user.email,
+            "email": obj.user.email,
+            "phone": phone,
+        }
+
+    def get_coupon_code(self, obj):
+        redemption = getattr(obj, "coupon_redemption", None)
+        return (
+            redemption.coupon.code
+            if redemption and redemption.coupon
+            else None
+        )

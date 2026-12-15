@@ -1,3 +1,6 @@
+from django.db.models import Count
+from rest_framework.filters import SearchFilter, OrderingFilter
+from rest_framework.generics import ListAPIView
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -11,6 +14,8 @@ from .serializers import (
     OrderItemCancellationSerializer,
     OrderListSerializer,
     OrderDetailSerializer,
+    AdminOrderListSerializer,
+    AdminOrderDetailSerializer,
     VerifyRazorpayPaymentSerializer,
     RazorpayPaymentFailureSerializer
 )
@@ -208,6 +213,81 @@ class VerifyRazorpayPaymentView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class AdminOrderListView(ListAPIView):
+    serializer_class = AdminOrderListSerializer
+    permission_classes = [IsAdminUser]
+    pagination_class = OrderPagination
+    filter_backends = [SearchFilter, OrderingFilter]
+
+    search_fields = [
+        "order_number",
+        "user__email",
+        "user__first_name",
+        "user__last_name",
+        "user__phone",
+        "shipping_address__full_name",
+        "shipping_address__phone",
+    ]
+
+    ordering_fields = [
+        "created_at",
+        "total_amount",
+        "order_status",
+        "payment_status",
+        "order_number",
+    ]
+    ordering = ["-created_at"]
+
+    def get_queryset(self):
+        queryset = (
+            Order.objects
+            .select_related("user", "shipping_address")
+            .annotate(items_count=Count("items"))
+        )
+
+        order_status = (
+            self.request.query_params.get("order_status", "").strip().upper()
+        )
+        if order_status and order_status != "ALL":
+            if order_status not in Order.OrderStatus.values:
+                raise ValidationError({
+                    "order_status": "Invalid order status."
+                })
+            queryset = queryset.filter(order_status=order_status)
+
+        payment_status = (
+            self.request.query_params.get("payment_status", "").strip().upper()
+        )
+        if payment_status and payment_status != "ALL":
+            if payment_status not in Order.PaymentStatus.values:
+                raise ValidationError({
+                    "payment_status": "Invalid payment status."
+                })
+            queryset = queryset.filter(payment_status=payment_status)
+
+        return queryset
+
+
+class AdminOrderDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request, order_id):
+        order = get_object_or_404(
+            Order.objects
+            .select_related(
+                "user",
+                "shipping_address",
+                "coupon_redemption__coupon",
+            )
+            .prefetch_related("items", "payments"),
+            id=order_id,
+        )
+
+        serializer = AdminOrderDetailSerializer(order)
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 class OrderStatusUpdateView(APIView):

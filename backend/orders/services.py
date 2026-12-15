@@ -555,6 +555,16 @@ def update_order_status(order_id, new_status,cancellation_reason=None):
         Order.OrderStatus.CANCELLED: [],
     }
 
+    # 4. Validate the transition before payment guards.
+    if new_status not in allowed_transitions[order.order_status]:
+        raise ValidationError({
+            "order_status": (
+                f"Cannot change order status from "
+                f"{order.order_status} to {new_status}."
+            )
+        })
+
+    # 5. Prevent unpaid Razorpay orders from advancing into fulfillment.
     if (
         order.payment_method == Order.PaymentMethod.RAZORPAY
         and order.payment_status != Order.PaymentStatus.PAID
@@ -564,29 +574,56 @@ def update_order_status(order_id, new_status,cancellation_reason=None):
             "payment": "Razorpay payment must be completed before processing this order."
         })
 
-    # 4. Validate the transition.
-    if new_status not in allowed_transitions[order.order_status]:
-        raise ValidationError({
-            "order_status": (
-                f"Cannot change order status from "
-                f"{order.order_status} to {new_status}."
-            )
-        })
-
-    # 5. Handle shipment through the existing stock service.
+    # 6. Handle shipment through the existing stock service.
     if new_status == Order.OrderStatus.SHIPPED:
         return ship_order(order_id=order.id)
 
-    # 6. Cancellation requires stock-release and coupon-release logic.
+    # 7. Cancellation requires stock-release and coupon-release logic.
     if new_status == Order.OrderStatus.CANCELLED:
-        return cancel_order(order_id=order.id,cancellation_reason=cancellation_reason)
+        normalized_reason = (cancellation_reason or "").strip() or None
+        return cancel_order(
+            order_id=order.id,
+            cancellation_reason=normalized_reason,
+        )
 
-    # 7. Update other statuses.
+    # 8. Update other statuses and sync pending COD payment on delivery.
     order.order_status = new_status
-    order.save(update_fields=[
-        "order_status",
-        "updated_at",
-    ])
+    update_fields = ["order_status", "updated_at"]
+
+    if (
+        new_status == Order.OrderStatus.DELIVERED
+        and order.payment_method == Order.PaymentMethod.COD
+    ):
+        cod_payment = (
+            Payment.objects
+            .select_for_update()
+            .filter(
+                order=order,
+                payment_method=Payment.PaymentMethod.COD,
+                status=Payment.PaymentStatus.PENDING,
+            )
+            .order_by("-created_at")
+            .first()
+        )
+
+        if cod_payment is None:
+            raise ValidationError({
+                "payment": "Pending COD payment record was not found."
+            })
+       
+        cod_payment.status = Payment.PaymentStatus.SUCCESS
+        cod_payment.paid_at = timezone.now()
+        cod_payment.save(update_fields=[
+            "status",
+            "paid_at",
+            "updated_at",
+        ])
+
+        if order.payment_status != Order.PaymentStatus.PAID:
+            order.payment_status = Order.PaymentStatus.PAID
+            update_fields.append("payment_status")
+
+    order.save(update_fields=update_fields)
 
     return order
 
