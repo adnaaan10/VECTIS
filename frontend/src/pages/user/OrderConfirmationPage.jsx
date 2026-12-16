@@ -13,6 +13,21 @@ const OrderConfirmationPage = () => {
         return <Navigate to="/account/orders" replace />;
     }
 
+    const resolvedPaymentStatus =
+        order.result?.payment_status || order.payment_status;
+    const isPaid =
+        !reconciliationRequired &&
+        order.payment_method !== "COD" &&
+        resolvedPaymentStatus === "PAID";
+
+    const confirmationMessage = reconciliationRequired
+        ? "Payment was captured, but the stock reservation expired and this order was cancelled. Please contact support for reconciliation."
+        : order.payment_method === "COD"
+          ? "Your order will be processed shortly. You can expect to pay when your order is delivered."
+          : isPaid
+            ? "Your payment has been received and your order will be processed shortly."
+            : "Your order has been created and is awaiting payment confirmation.";
+
     return (
         <main className="min-h-screen bg-white px-4 py-16 sm:px-6 lg:px-10">
             <div className="mx-auto max-w-3xl">
@@ -70,9 +85,12 @@ const OrderConfirmationPage = () => {
                             <span className="text-sm text-gray-500">
                                 Payment Status
                             </span>
-                            <span className="text-sm font-semibold text-yellow-600">
-                                {order.payment_method === "COD" ? "Pending" 
-                                :!reconciliationRequired ? "Paid":"Pending"}
+                            <span
+                                className={`text-sm font-semibold ${
+                                    isPaid ? "text-green-600" : "text-yellow-600"
+                                }`}
+                            >
+                                {isPaid ? "Paid" : "Pending"}
                             </span>
                         </div>
                     </div>
@@ -80,7 +98,7 @@ const OrderConfirmationPage = () => {
                     <div className="mt-8 flex items-center justify-center gap-3 bg-gray-50 p-4 text-left">
                         <Package className="h-5 w-5 shrink-0 text-gray-600" />
                         <p className="text-xs leading-relaxed text-gray-600">
-                            Your order will be processed shortly. You can expect to pay when your order is delivered.
+                            {confirmationMessage}
                         </p>
                     </div>
 

@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "coupons",
     "checkout",
     "orders",
+    "wallet",
     
 ]
 

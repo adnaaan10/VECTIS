@@ -1,4 +1,7 @@
+import logging
+
 from django.db import transaction
+from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
 
 from decimal import Decimal, ROUND_HALF_UP
@@ -19,6 +22,10 @@ from checkout.services import (
     calculate_shipping_charge,
     calculate_coupon_discount,
 )
+from wallet.models import WalletTransaction
+from wallet.services import credit_wallet, debit_wallet
+
+logger = logging.getLogger(__name__)
 
 def get_locked_cart_data(user):
     """
@@ -280,6 +287,7 @@ def create_order(user,address_id,coupon_code=None,payment_method=Order.PaymentMe
     if payment_method not in [
         Order.PaymentMethod.COD,
         Order.PaymentMethod.RAZORPAY,
+        Order.PaymentMethod.WALLET,
     ]:
         raise ValidationError({
             "payment_method": "This payment method is not available yet."
@@ -321,7 +329,11 @@ def create_order(user,address_id,coupon_code=None,payment_method=Order.PaymentMe
         shipping_charge=amounts["shipping_charge"],
         total_amount=amounts["total_amount"],
         payment_method=payment_method,
-        payment_status=Order.PaymentStatus.PENDING,
+        payment_status=(
+            Order.PaymentStatus.PAID
+            if payment_method == Order.PaymentMethod.WALLET
+            else Order.PaymentStatus.PENDING
+        ),
         order_status=Order.OrderStatus.PLACED,
         stock_reservation_status=Order.StockReservationStatus.ACTIVE,
         reservation_expires_at=(
@@ -329,13 +341,6 @@ def create_order(user,address_id,coupon_code=None,payment_method=Order.PaymentMe
             if payment_method == Order.PaymentMethod.RAZORPAY
             else None
         ),
-    )
-
-    Payment.objects.create(
-        order=order,
-        payment_method=payment_method,
-        amount=amounts["total_amount"],
-        status=Payment.PaymentStatus.PENDING,
     )
 
     # 6. Create order items with purchase snapshots.
@@ -384,7 +389,34 @@ def create_order(user,address_id,coupon_code=None,payment_method=Order.PaymentMe
         variant.reserved_quantity += item.quantity
         variant.save(update_fields=["reserved_quantity", "updated_at"])
 
-    # 10. Clear the purchased cart items.
+    # 10. Process wallet payment or create pending payment record.
+    if payment_method == Order.PaymentMethod.WALLET:
+        _, wallet_tx, _ = debit_wallet(
+            user=user,
+            amount=order.total_amount,
+            source=WalletTransaction.TransactionSource.ORDER_PAYMENT,
+            idempotency_key=f"order_payment:{order.id}",
+            order=order,
+            description=f"Payment for order {order.order_number}",
+        )
+
+        Payment.objects.create(
+            order=order,
+            payment_method=Payment.PaymentMethod.WALLET,
+            transaction_id=str(wallet_tx.id),
+            amount=amounts["total_amount"],
+            status=Payment.PaymentStatus.SUCCESS,
+            paid_at=timezone.now(),
+        )
+    else:
+        Payment.objects.create(
+            order=order,
+            payment_method=payment_method,
+            amount=amounts["total_amount"],
+            status=Payment.PaymentStatus.PENDING,
+        )
+
+    # 11. Clear the purchased cart items.
     cart.items.all().delete()
 
     return order
@@ -628,6 +660,104 @@ def update_order_status(order_id, new_status,cancellation_reason=None):
     return order
 
 
+def _refund_cancelled_order_to_wallet(
+    order,
+    *,
+    requested_amount,
+    source,
+    idempotency_key,
+    order_item=None,
+    description="",
+    mark_fully_refunded=False,
+):
+    """
+    Credit an eligible cancellation refund to the customer's wallet up to the
+    remaining unrefunded paid amount, then update order payment_status.
+
+    Must be called inside transaction.atomic() with the order locked.
+    """
+    if order.payment_method not in {
+        Order.PaymentMethod.RAZORPAY,
+        Order.PaymentMethod.WALLET,
+    }:
+        return None
+
+    if order.payment_status not in {
+        Order.PaymentStatus.PAID,
+        Order.PaymentStatus.PARTIALLY_REFUNDED,
+    }:
+        return None
+
+    normalized_requested = Decimal("0.00")
+    if not mark_fully_refunded:
+        normalized_requested = (
+            Decimal("0.00")
+            if requested_amount is None
+            else Decimal(str(requested_amount))
+        )
+        if normalized_requested <= Decimal("0.00"):
+            return None
+
+    successful_paid = (
+        Payment.objects
+        .filter(
+            order=order,
+            status=Payment.PaymentStatus.SUCCESS,
+        )
+        .aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+    if successful_paid <= Decimal("0.00"):
+        logger.warning(
+            "Skipping wallet refund for order %s (%s): no successful Payment record found for payment_status=%s.",
+            order.order_number,
+            order.id,
+            order.payment_status,
+        )
+        return None
+
+    already_refunded = (
+        WalletTransaction.objects
+        .filter(
+            order=order,
+            transaction_type=WalletTransaction.TransactionType.CREDIT,
+        )
+        .aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+
+    remaining_cap = max(Decimal("0.00"), successful_paid - already_refunded)
+    refund_amount = (
+        remaining_cap
+        if mark_fully_refunded
+        else min(normalized_requested, remaining_cap)
+    )
+    wallet_tx = None
+    if refund_amount > Decimal("0.00"):
+        _, wallet_tx, _ = credit_wallet(
+            user=order.user,
+            amount=refund_amount,
+            source=source,
+            idempotency_key=idempotency_key,
+            order=order,
+            order_item=order_item,
+            description=description,
+        )
+    elif not (mark_fully_refunded and remaining_cap == Decimal("0.00")):
+        return None
+
+    target_payment_status = (
+        Order.PaymentStatus.REFUNDED
+        if mark_fully_refunded and refund_amount >= remaining_cap
+        else Order.PaymentStatus.PARTIALLY_REFUNDED
+    )
+    if order.payment_status != target_payment_status:
+        order.payment_status = target_payment_status
+        order.save(update_fields=["payment_status", "updated_at"])
+
+    return wallet_tx
+
+
 
 @transaction.atomic
 def cancel_order(order_id, cancellation_reason=None,user=None):
@@ -800,6 +930,15 @@ def cancel_order(order_id, cancellation_reason=None,user=None):
         failure_reason=cancellation_reason or "Order cancelled.",
     )
 
+    _refund_cancelled_order_to_wallet(
+        order,
+        requested_amount=order.total_amount,
+        source=WalletTransaction.TransactionSource.ORDER_CANCELLATION_REFUND,
+        idempotency_key=f"order_cancel_refund:{order.id}",
+        description=f"Full order cancellation refund for order {order.order_number}",
+        mark_fully_refunded=True,
+    )
+
     return order
 
 
@@ -950,6 +1089,19 @@ def cancel_order_item(user,order_id, item_id, cancellation_reason=None):
             failure_reason=cancellation_reason or "Order cancelled.",
         )
 
+        _refund_cancelled_order_to_wallet(
+            order,
+            requested_amount=order.total_amount,
+            source=WalletTransaction.TransactionSource.ITEM_CANCELLATION_REFUND,
+            idempotency_key=f"item_cancel_refund:{order.id}:{item.id}",
+            order_item=item,
+            description=(
+                f"Final item cancellation refund for {item.product_name} "
+                f"(order {order.order_number})"
+            ),
+            mark_fully_refunded=True,
+        )
+
     else:
         # Recalculate amounts for the remaining items.
         previous_total = order.total_amount
@@ -960,6 +1112,20 @@ def cancel_order_item(user,order_id, item_id, cancellation_reason=None):
                 order=order,
                 failure_reason="Order total changed after item cancellation.",
             )
+
+        refund_amount = max(Decimal("0.00"), previous_total - order.total_amount)
+        _refund_cancelled_order_to_wallet(
+            order,
+            requested_amount=refund_amount,
+            source=WalletTransaction.TransactionSource.ITEM_CANCELLATION_REFUND,
+            idempotency_key=f"item_cancel_refund:{order.id}:{item.id}",
+            order_item=item,
+            description=(
+                f"Item cancellation refund for {item.product_name} "
+                f"(order {order.order_number})"
+            ),
+            mark_fully_refunded=False,
+        )
 
     return order
 
@@ -1376,12 +1542,8 @@ def verify_razorpay_payment(
     # 10. Handle payment captured after reservation expiry.
     if reservation_expired:
 
-        # Release stock if the reservation is still active.
-        if (
-            order.order_status != Order.OrderStatus.CANCELLED
-            and order.stock_reservation_status
-            == Order.StockReservationStatus.ACTIVE
-        ):
+        # Cancel the order if it is not already cancelled.
+        if order.order_status != Order.OrderStatus.CANCELLED:
             cancel_order(
                 order_id=order.id,
                 cancellation_reason=(
@@ -1409,6 +1571,18 @@ def verify_razorpay_payment(
         ])
 
         order.refresh_from_db()
+
+        _refund_cancelled_order_to_wallet(
+            order,
+            requested_amount=payment.amount,
+            source=WalletTransaction.TransactionSource.ORDER_CANCELLATION_REFUND,
+            idempotency_key=f"order_cancel_refund:{order.id}:{payment.id}",
+            description=(
+                f"Refund for Razorpay payment captured after reservation expiry "
+                f"(order {order.order_number})"
+            ),
+            mark_fully_refunded=True,
+        )
 
         return order
 

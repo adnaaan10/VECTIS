@@ -21,6 +21,7 @@ import checkoutService from "../../services/checkoutService/checkoutService";
 import OrderSummary from "../../components/user/checkout/OrderSummary";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import orderService from "../../services/orderService/orderService";
+import walletService from "../../services/WalletService/walletService";
 import loadRazorpayScript from "../../utils/razorpay";
 import PaymentFailedModal from "../../components/user/checkout/PaymentFailedModal";
 
@@ -77,6 +78,10 @@ const CheckoutPage = () => {
     const [placingOrder, setPlacingOrder] = useState(false);
     const [orderError, setOrderError] = useState("");
     const [paymentMethod, setPaymentMethod] = useState("COD");
+
+    const [wallet, setWallet] = useState(null);
+    const [walletLoading, setWalletLoading] = useState(true);
+    const [walletError, setWalletError] = useState("");
 
     const [verifyingPayment, setVerifyingPayment] = useState(false);
     const [paymentInProgress, setPaymentInProgress] = useState(false);
@@ -474,6 +479,23 @@ const CheckoutPage = () => {
 
 
 
+    const walletBalancePaise = wallet
+        ? Math.round(Number(wallet.balance) * 100)
+        : 0;
+    const orderTotalPaise = summary
+        ? Math.round(Number(summary.total_amount) * 100)
+        : 0;
+    const hasSufficientWalletBalance =
+        Boolean(wallet?.is_active) &&
+        Boolean(summary) &&
+        walletBalancePaise >= orderTotalPaise;
+    const walletShortfallPaise = Math.max(
+        0,
+        orderTotalPaise - walletBalancePaise
+    );
+
+    const walletShortfall = walletShortfallPaise / 100;
+
     const handlePlaceOrder = async () => {
         if (!selectedAddressId) {
             setOrderError("Please select a delivery address.");
@@ -489,6 +511,36 @@ const CheckoutPage = () => {
             verifyingPayment
         ) {
             return;
+        }
+
+        if (paymentMethod === "WALLET") {
+            if (walletLoading) {
+                setOrderError(
+                    "Please wait while we verify your wallet balance."
+                );
+                return;
+            }
+
+            if (walletError || !wallet) {
+                setOrderError(
+                    "Wallet payment is currently unavailable. Please choose another payment method."
+                );
+                return;
+            }
+
+            if (!wallet.is_active) {
+                setOrderError(
+                    "Your wallet is currently inactive. Please choose another payment method."
+                );
+                return;
+            }
+
+            if (!hasSufficientWalletBalance) {
+                setOrderError(
+                    `Insufficient wallet balance. Add ₹${walletShortfall.toFixed(2)} or choose another payment method.`
+                );
+                return;
+            }
         }
 
         try {
@@ -517,16 +569,11 @@ const CheckoutPage = () => {
             });
 
         } catch (err) {
-            const responseData = err.response?.data;
-
             setOrderError(
-                responseData?.detail ||
-                responseData?.address_id?.[0] ||
-                responseData?.coupon_code?.[0] ||
-                responseData?.cart?.[0]?.message ||
-                responseData?.coupon_user_per_limit ||
-                responseData?.message ||
-                "Unable to place your order. Please try again."
+                extractAddressError(
+                    err,
+                    "Unable to place your order. Please try again."
+                )
             );
 
         } finally {
@@ -539,6 +586,35 @@ const CheckoutPage = () => {
     useEffect(() => {
         fetchAddresses();
     }, [fetchAddresses]);
+
+    useEffect(() => {
+        let ignore = false;
+
+        const loadWallet = async () => {
+            try {
+                const data = await walletService.getWallet();
+                if (ignore) return;
+                setWallet(data);
+                setWalletError("");
+            } catch (err) {
+                if (ignore) return;
+                setWallet(null);
+                setWalletError(
+                    extractAddressError(err, "Unable to load wallet balance.")
+                );
+            } finally {
+                if (!ignore) {
+                    setWalletLoading(false);
+                }
+            }
+        };
+
+        loadWallet();
+
+        return () => {
+            ignore = true;
+        };
+    }, []);
 
     return (
         <main className="min-h-screen bg-white px-4 py-12 sm:px-6 lg:px-10">
@@ -665,7 +741,10 @@ const CheckoutPage = () => {
                                         name="paymentMethod"
                                         value="COD"
                                         checked={paymentMethod === "COD"}
-                                        onChange={(e) => setPaymentMethod(e.target.value)}
+                                        onChange={(e) => {
+                                            setPaymentMethod(e.target.value);
+                                            setOrderError("");
+                                        }}
                                         className="accent-black"
                                     />
                                     <div>
@@ -676,18 +755,56 @@ const CheckoutPage = () => {
                                     </div>
                                 </label>
 
-                                <label className="flex cursor-not-allowed items-center gap-3 border border-gray-200 p-4 opacity-50">
+                                <label className="flex cursor-pointer items-center gap-3 border border-gray-300 p-4">
                                     <input
                                         type="radio"
                                         name="paymentMethod"
                                         value="WALLET"
-                                        disabled
+                                        checked={paymentMethod === "WALLET"}
+                                        onChange={(e) => {
+                                            setPaymentMethod(e.target.value);
+                                            setOrderError("");
+                                        }}
                                         className="accent-black"
                                     />
-                                    <div>
-                                        <p className="text-sm font-semibold">VECTIS WALLET</p>
-                                        <p className="mt-1 text-xs text-gray-500">
-                                            Coming soon
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <p className="text-sm font-semibold">VECTIS WALLET</p>
+                                            {wallet && (
+                                                <span className="text-xs font-semibold text-gray-700">
+                                                    Balance: ₹
+                                                    {Number(wallet.balance).toLocaleString("en-IN", {
+                                                        minimumFractionDigits: 2,
+                                                        maximumFractionDigits: 2,
+                                                    })}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p
+                                            className={`mt-1 text-xs ${
+                                                walletLoading
+                                                    ? "text-gray-500"
+                                                    : walletError ||
+                                                        !wallet ||
+                                                        !wallet.is_active ||
+                                                        (summary && !hasSufficientWalletBalance)
+                                                      ? "text-red-600"
+                                                      : "text-gray-500"
+                                            }`}
+                                        >
+                                            {walletLoading
+                                                ? "Checking wallet balance..."
+                                                : walletError || !wallet
+                                                    ? walletError || "Unable to load wallet balance."
+                                                    : !wallet.is_active
+                                                        ? "Your wallet is currently inactive."
+                                                        : summaryError
+                                                            ? summaryError
+                                                            : !summary || summaryLoading
+                                                                ? "Waiting for checkout total..."
+                                                                : !hasSufficientWalletBalance
+                                                                    ? `Insufficient balance (₹${walletShortfall.toFixed(2)} short for this order).`
+                                                                    : "Pay instantly using your VECTIS wallet balance."}
                                         </p>
                                     </div>
                                 </label>
@@ -698,7 +815,10 @@ const CheckoutPage = () => {
                                         name="paymentMethod"
                                         value="RAZORPAY"
                                         checked={paymentMethod === "RAZORPAY"}
-                                        onChange={(e) => setPaymentMethod(e.target.value)}
+                                        onChange={(e) => {
+                                            setPaymentMethod(e.target.value);
+                                            setOrderError("");
+                                        }}
                                         className="accent-black"
                                     />
                                     <div>
