@@ -4,6 +4,7 @@ from rest_framework.generics import ListAPIView
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from django.conf import settings
 from rest_framework.exceptions import ValidationError
@@ -12,6 +13,9 @@ from .serializers import (
     CreateOrderSerializer,
     OrderStatusUpdateSerializer,
     OrderItemCancellationSerializer,
+    CreateReturnRequestSerializer,
+    ReturnRequestSerializer,
+    CustomerReturnRequestListSerializer,
     OrderListSerializer,
     OrderDetailSerializer,
     AdminOrderListSerializer,
@@ -19,6 +23,7 @@ from .serializers import (
     VerifyRazorpayPaymentSerializer,
     RazorpayPaymentFailureSerializer
 )
+from .return_services import create_return_request
 from .services import (
     create_order,
     update_order_status,
@@ -28,7 +33,7 @@ from .services import (
     verify_razorpay_payment,
     retry_razorpay_payment,
     mark_razorpay_payment_failed)
-from .models import Order,Payment
+from .models import Order, Payment, ReturnRequest
 from .pagination import OrderPagination
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -340,6 +345,60 @@ class CancelOrderItemView(APIView):
                 "order_status": order.order_status,
             },
             status=status.HTTP_200_OK,
+        )
+
+
+class CreateReturnRequestView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def post(self, request, order_id, item_id):
+        serializer = CreateReturnRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            return_request = create_return_request(
+                user=request.user,
+                order_id=order_id,
+                order_item_id=item_id,
+                reason=serializer.validated_data["reason"],
+                image=serializer.validated_data.get("image"),
+            )
+        except ValidationError:
+            raise
+        except Exception:
+            logger.exception(
+                "Return request submission failed for order %s item %s",
+                order_id,
+                item_id,
+            )
+            return Response(
+                {
+                    "message": "Unable to submit return request. Please try again."
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        return Response(
+            {
+                "message": "Return request submitted successfully.",
+                "return_request": ReturnRequestSerializer(return_request).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CustomerReturnRequestListView(ListAPIView):
+    serializer_class = CustomerReturnRequestListSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = OrderPagination
+
+    def get_queryset(self):
+        return (
+            ReturnRequest.objects
+            .filter(order__user=self.request.user)
+            .select_related("order", "order_item")
+            .order_by("-created_at", "-id")
         )
 
 

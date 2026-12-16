@@ -1,6 +1,7 @@
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
 from coupons.models import Coupon
@@ -426,3 +427,97 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"{self.order.order_number} - {self.payment_method} - {self.status}"
+
+
+class ReturnRequest(models.Model):
+    """
+    Customer return request covering the full remaining unreturned quantity of
+    an OrderItem (`order_item.quantity - order_item.returned_quantity`).
+    Return request status is independent from Order payment and refund status.
+    """
+
+    class Status(models.TextChoices):
+        REQUESTED = "REQUESTED", "Requested"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+        COMPLETED = "COMPLETED", "Completed"
+
+    ACTIVE_STATUSES = (
+        Status.REQUESTED,
+        Status.APPROVED,
+    )
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.PROTECT,
+        related_name="return_requests",
+    )
+
+    order_item = models.ForeignKey(
+        OrderItem,
+        on_delete=models.PROTECT,
+        related_name="return_requests",
+    )
+
+    reason = models.TextField()
+
+    image_public_id = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True,
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.REQUESTED,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["status", "-created_at"],
+                name="return_req_status_created_idx",
+            ),
+            models.Index(
+                fields=["order", "-created_at"],
+                name="return_req_order_created_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order_item"],
+                condition=Q(status__in=["REQUESTED", "APPROVED"]),
+                name="unique_active_return_request_per_order_item",
+            ),
+        ]
+
+    @property
+    def user(self):
+        return self.order.user
+
+    def clean(self):
+        super().clean()
+
+        errors = {}
+        if self.order_id and self.order_item_id and self.order_item.order_id != self.order_id:
+            errors["order_item"] = "Order item must belong to the specified order."
+
+        if not (self.reason or "").strip():
+            errors["reason"] = "Return reason is required."
+
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"ReturnRequest({self.order.order_number} - {self.order_item_id} - {self.status})"

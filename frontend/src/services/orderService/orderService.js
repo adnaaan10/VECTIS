@@ -63,6 +63,18 @@ const getMyOrders = async (page = 1, pageSize = 10) => {
     return response.data;
 };
 
+// Fetch customer's paginated return requests
+const getMyReturnRequests = async (page = 1, pageSize = 10) => {
+    const response = await api.get(`${BASE_URL}returns/`, {
+        params: {
+            page,
+            page_size: pageSize,
+        },
+    });
+
+    return response.data;
+};
+
 // Fetch one order's complete details
 const getOrderDetails = async (orderId) => {
     const response = await api.get(`${BASE_URL}${orderId}/`);
@@ -91,6 +103,33 @@ const cancelOrderItem = async (
         `${BASE_URL}${orderId}/items/${itemId}/cancel/`,
         {
             cancellation_reason: cancellationReason,
+        }
+    );
+
+    return response.data;
+};
+
+// Submit a return request for an eligible delivered order item
+const submitReturnRequest = async (orderId, itemId, reason, image = null) => {
+    const trimmedReason = typeof reason === "string" ? reason.trim() : "";
+
+    if (image) {
+        const formData = new FormData();
+        formData.append("reason", trimmedReason);
+        formData.append("image", image);
+
+        const response = await api.post(
+            `${BASE_URL}${orderId}/items/${itemId}/return/`,
+            formData
+        );
+
+        return response.data;
+    }
+
+    const response = await api.post(
+        `${BASE_URL}${orderId}/items/${itemId}/return/`,
+        {
+            reason: trimmedReason,
         }
     );
 
@@ -152,9 +191,11 @@ const orderService = {
     markRazorpayPaymentFailed,
     retryRazorpayPayment,
     getMyOrders,
+    getMyReturnRequests,
     getOrderDetails,
     cancelOrder,
     cancelOrderItem,
+    submitReturnRequest,
     downloadOrderInvoice,
 };
 

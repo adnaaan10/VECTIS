@@ -8,6 +8,7 @@ import AccountLayout from "../../components/user/profile/AccountLayout";
 import orderService from "../../services/orderService/orderService";
 import SmartImage from "../../components/common/SmartImage";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
+import ReturnRequestModal from "../../components/user/orders/ReturnRequestModal";
 import loadRazorpayScript from "../../utils/razorpay";
 
 const extractErrorMessage = (err, fallback) => {
@@ -30,6 +31,9 @@ const extractErrorMessage = (err, fallback) => {
                 "detail",
                 "message",
                 "order",
+                "order_item",
+                "reason",
+                "image",
                 "payment",
                 "error",
                 "non_field_errors",
@@ -96,10 +100,15 @@ const OrderDetailsPage = () => {
     const [retryingPayment, setRetryingPayment] = useState(false);
     const [paymentError, setPaymentError] = useState("");
     const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+    const [returnTargetItem, setReturnTargetItem] = useState(null);
+    const [submittingReturn, setSubmittingReturn] = useState(false);
+    const [returnSubmitError, setReturnSubmitError] = useState("");
+    const [submittedReturnItemsByOrder, setSubmittedReturnItemsByOrder] = useState({});
     const [now, setNow] = useState(() => Date.now());
 
     const isMountedRef = useRef(false);
     const latestOrderRequestIdRef = useRef(0);
+    const submittingReturnRef = useRef(false);
 
     const cancellableStatuses = ["PLACED", "CONFIRMED", "PROCESSING"];
 
@@ -132,6 +141,26 @@ const OrderDetailsPage = () => {
             order?.payment_status
         );
 
+    const isDeliveredOrder = order?.order_status === "DELIVERED";
+
+    const submittedReturnItemIds = order?.id
+        ? submittedReturnItemsByOrder[order.id] || []
+        : [];
+
+    const canReturnItem = (item) => {
+        const remainingReturnableQty = Math.max(
+            0,
+            Number(item?.quantity || 0) - Number(item?.returned_quantity || 0)
+        );
+
+        return (
+            isDeliveredOrder &&
+            item?.item_status === "ACTIVE" &&
+            remainingReturnableQty > 0 &&
+            !submittedReturnItemIds.includes(item.id)
+        );
+    };
+
     useEffect(() => {
         isMountedRef.current = true;
         const requestCounter = latestOrderRequestIdRef;
@@ -141,6 +170,13 @@ const OrderDetailsPage = () => {
             requestCounter.current += 1;
         };
     }, []);
+
+    /* eslint-disable react-hooks/set-state-in-effect -- Reset return modal state when navigating to a different orderId. */
+    useEffect(() => {
+        setReturnTargetItem(null);
+        setReturnSubmitError("");
+    }, [orderId]);
+    /* eslint-enable react-hooks/set-state-in-effect */
 
     useEffect(() => {
         if (
@@ -288,6 +324,81 @@ const OrderDetailsPage = () => {
         } finally {
             if (isMountedRef.current) {
                 setCancelling(false);
+            }
+        }
+    };
+
+    const openReturnModal = (item) => {
+        setReturnTargetItem(item);
+        setReturnSubmitError("");
+    };
+
+    const closeReturnModal = () => {
+        if (submittingReturnRef.current) return;
+        setReturnTargetItem(null);
+        setReturnSubmitError("");
+    };
+
+    const handleSubmitReturn = async ({ reason, image }) => {
+        if (!order?.id || !returnTargetItem || submittingReturnRef.current) {
+            return;
+        }
+
+        const targetOrderId = order.id;
+        const targetItemId = returnTargetItem.id;
+
+        try {
+            submittingReturnRef.current = true;
+            setSubmittingReturn(true);
+            setReturnSubmitError("");
+
+            const data = await orderService.submitReturnRequest(
+                targetOrderId,
+                targetItemId,
+                reason,
+                image
+            );
+
+            if (!isMountedRef.current) return;
+
+            setSubmittedReturnItemsByOrder((prev) => {
+                const existing = prev[targetOrderId] || [];
+                if (existing.includes(targetItemId)) return prev;
+
+                return {
+                    ...prev,
+                    [targetOrderId]: [...existing, targetItemId],
+                };
+            });
+
+            setReturnTargetItem(null);
+            setReturnSubmitError("");
+
+            toast.success(
+                data?.message || "Return request submitted successfully."
+            );
+
+            try {
+                await refreshOrderDetails();
+            } catch (refreshErr) {
+                console.error(
+                    "Failed to refresh order after return request:",
+                    refreshErr
+                );
+            }
+        } catch (err) {
+            if (!isMountedRef.current) return;
+
+            const message = extractErrorMessage(
+                err,
+                "Unable to submit return request. Please try again."
+            );
+            setReturnSubmitError(message);
+            toast.error(message);
+        } finally {
+            submittingReturnRef.current = false;
+            if (isMountedRef.current) {
+                setSubmittingReturn(false);
             }
         }
     };
@@ -772,6 +883,18 @@ const OrderDetailsPage = () => {
                                                 </span>
                                             )}
 
+                                            {Number(item.returned_quantity || 0) > 0 && (
+                                                <span className="mt-3 mr-2 inline-block bg-purple-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-purple-700">
+                                                    Returned ({item.returned_quantity} of {item.quantity})
+                                                </span>
+                                            )}
+
+                                            {submittedReturnItemIds.includes(item.id) && (
+                                                <span className="mt-3 mr-2 inline-block bg-amber-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                                                    Return Requested
+                                                </span>
+                                            )}
+
                                             {canCancelOrder && item.item_status === "ACTIVE" && (
                                                 <button
                                                     type="button"
@@ -780,6 +903,17 @@ const OrderDetailsPage = () => {
                                                 >
                                                     <Ban size={12} />
                                                     Cancel Item
+                                                </button>
+                                            )}
+
+                                            {canReturnItem(item) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openReturnModal(item)}
+                                                    className="mt-3 inline-flex items-center gap-2 border border-gray-300 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-800 transition-colors hover:border-black hover:bg-gray-50"
+                                                >
+                                                    <RotateCcw size={12} />
+                                                    Return Item
                                                 </button>
                                             )}
                                         </div>
@@ -943,6 +1077,16 @@ const OrderDetailsPage = () => {
                                 />
                             </div>
                         </ConfirmDialog>
+
+                        <ReturnRequestModal
+                            key={returnTargetItem?.id || "closed"}
+                            open={Boolean(returnTargetItem)}
+                            item={returnTargetItem}
+                            busy={submittingReturn}
+                            submitError={returnSubmitError}
+                            onClose={closeReturnModal}
+                            onSubmit={handleSubmitReturn}
+                        />
                     </>
                 )}
             </div>

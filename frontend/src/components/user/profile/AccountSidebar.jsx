@@ -4,6 +4,7 @@ import {
     UserRound,
     MapPin,
     Package,
+    RotateCcw,
     Wallet,
     Mail,
     LockKeyhole,
@@ -27,6 +28,11 @@ const navigationItems = [
         label: "My Orders",
         path: "/account/orders",
         icon: Package,
+    },
+    {
+        label: "My Returns",
+        path: "/account/returns",
+        icon: RotateCcw,
     },
     {
         label: "My Wallet",

@@ -1,6 +1,9 @@
+from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
-from .models import Order, OrderItem, OrderAddress, Payment
 from cloudinary.utils import cloudinary_url
+
+from .models import Order, OrderItem, OrderAddress, Payment, ReturnRequest
+from .return_services import validate_return_reason
 
 class CreateOrderSerializer(serializers.Serializer):
     address_id = serializers.UUIDField()
@@ -295,3 +298,101 @@ class AdminOrderDetailSerializer(serializers.ModelSerializer):
             if redemption and redemption.coupon
             else None
         )
+
+
+class CreateReturnRequestSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+    image = serializers.ImageField(
+        required=False,
+        allow_null=True,
+    )
+
+    def validate_reason(self, value):
+        try:
+            return validate_return_reason(value)
+        except serializers.ValidationError as exc:
+            detail = exc.detail
+            if isinstance(detail, dict) and "reason" in detail:
+                raise serializers.ValidationError(detail["reason"])
+            raise
+
+    def validate_image(self, value):
+        if value is None:
+            return value
+
+        max_size = 5 * 1024 * 1024
+        if value.size > max_size:
+            raise serializers.ValidationError(
+                "Image size must not exceed 5 MB."
+            )
+
+        try:
+            image = Image.open(value)
+            image.verify()
+            image_format = image.format
+        except (
+            UnidentifiedImageError,
+            Image.DecompressionBombError,
+            OSError,
+            ValueError,
+        ):
+            raise serializers.ValidationError(
+                "Upload a valid image file."
+            )
+
+        allowed_formats = ["JPEG", "PNG", "WEBP"]
+        if image_format not in allowed_formats:
+            raise serializers.ValidationError(
+                "Only JPG, JPEG, PNG and WEBP images are allowed."
+            )
+
+        value.seek(0)
+        return value
+
+
+class ReturnRequestSerializer(serializers.ModelSerializer):
+    order_id = serializers.UUIDField(source="order.id", read_only=True)
+    order_item_id = serializers.UUIDField(source="order_item.id", read_only=True)
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ReturnRequest
+        fields = [
+            "id",
+            "order_id",
+            "order_item_id",
+            "reason",
+            "image_url",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_image_url(self, obj):
+        if not obj.image_public_id:
+            return None
+
+        return cloudinary_url(
+            obj.image_public_id,
+            secure=True,
+        )[0]
+
+
+class CustomerReturnRequestListSerializer(ReturnRequestSerializer):
+    order_number = serializers.CharField(
+        source="order.order_number",
+        read_only=True,
+    )
+    order_item = OrderListItemSerializer(read_only=True)
+
+    class Meta(ReturnRequestSerializer.Meta):
+        fields = ReturnRequestSerializer.Meta.fields + [
+            "order_number",
+            "order_item",
+        ]
+        read_only_fields = fields
