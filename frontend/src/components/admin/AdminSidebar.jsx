@@ -3,11 +3,11 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import {
+    LayoutDashboard,
     Package,
     Layers,
     Tag,
     Ruler,
-    Boxes,
     ShoppingCart,
     Undo2,
     Ticket,
@@ -22,11 +22,11 @@ import { useAuth } from "../../context/AuthContext";
 
 
 const NAV = [
+    { label: "Dashboard", to: "/admin/dashboard", icon: LayoutDashboard, enabled: true },
     { label: "Products", to: "/admin/products", icon: Package, enabled: true },
     { label: "Categories", to: "/admin/categories", icon: Layers, enabled: true },
     { label: "Brands", to: "/admin/brands", icon: Tag, enabled: true },
     { label: "Sizes", to: "/admin/sizes", icon: Ruler, enabled: true },
-    { label: "Variants", to: "/admin/variants", icon: Boxes, enabled: false },
     { label: "Orders", to: "/admin/orders", icon: ShoppingCart, enabled: true },
     { label: "Returns & Refunds", to: "/admin/returns", icon: Undo2, enabled: true },
     { label: "Coupons", to: "/admin/coupons", icon: Ticket, enabled: true },

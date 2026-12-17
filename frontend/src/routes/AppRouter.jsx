@@ -16,6 +16,7 @@ import ChangePasswordPage from "../pages/user/ChangePasswordPage";
 import ChangeEmailPage from "../pages/user/ChangeEmailPage";
 
 import ProtectedAdminRoute from "../components/common/ProtectedAdminRoute";
+import AdminDashboardPage from "../pages/admin/AdminDashboardPage";
 import Customers from "../pages/admin/Customers";
 import BrandsPage from "../pages/admin/catalog/BrandsPage";
 import CategoriesPage from "../pages/admin/catalog/CategoriesPage";
@@ -79,8 +80,9 @@ function AppRouter() {
                     <Route element={<AdminLayout />}>
                         <Route
                             index
-                            element={<Navigate to="customers" replace />}
+                            element={<Navigate to="dashboard" replace />}
                         />
+                        <Route path="dashboard" element={<AdminDashboardPage />} />
                         <Route path="customers" element={<Customers />} />
                         <Route path="brands" element={<BrandsPage />} />
                         <Route path="categories" element={<CategoriesPage />} />

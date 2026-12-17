@@ -76,7 +76,7 @@ const Login = () => {
             )
 
             if (response?.user?.role === "ADMIN") {
-                navigate("/admin/customers", { replace: true });
+                navigate("/admin/dashboard", { replace: true });
             } else {
                 navigate("/", { replace: true });
             }
