@@ -12,6 +12,7 @@ import {
   verifyEmailOtp,
   resendEmailOtp,
 } from "../../services/auth/authService";
+import { extractErrorMessage } from "../../utils/errors";
 
 const VerifyEmail = () => {
     const [otp, setOtp] = useState("");
@@ -72,27 +73,12 @@ const VerifyEmail = () => {
                     setResendLimitReached(true);
                 }
 
-                toast.error(data?.message || "Unable to send OTP.");
+                toast.error(extractErrorMessage(error, "Unable to send OTP."));
             }
         };
 
         sendOtp();
     }, [email, location.state,]);
-
-    const getErrorMessage = (data) => {
-        if (typeof data === "string") return data;
-
-        if (Array.isArray(data)) return data[0];
-
-        if (data?.message) return getErrorMessage(data.message);
-
-        if (data && typeof data === "object") {
-        const firstValue = Object.values(data)[0];
-        return getErrorMessage(firstValue);
-        }
-
-        return "Something went wrong. Please try again.";
-    };
 
 
     const handleSubmit = async (e) => {
@@ -121,8 +107,9 @@ const VerifyEmail = () => {
         } catch (error) {
         console.error("OTP verification error:", error.response?.data);
 
-        const message = getErrorMessage(
-            error.response?.data
+        const message = extractErrorMessage(
+            error,
+            "Something went wrong. Please try again."
         );
 
         setError(message);
@@ -155,7 +142,7 @@ const VerifyEmail = () => {
                 setTimer(data.remaining_seconds);
             }
 
-            toast.error(data?.message || "Unable to resend OTP.");
+            toast.error(extractErrorMessage(error, "Unable to resend OTP."));
         }finally{
             setResendLoading(false);
         }

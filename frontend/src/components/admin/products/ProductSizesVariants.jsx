@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import ProductVariantTable from "./ProductVariantTable";
 import ConfirmDialog from "../../common/ConfirmDialog";
+import { extractErrorMessage } from "../../../utils/errors";
 
 import {
     getProductColours,
@@ -146,11 +147,8 @@ const ProductSizesVariants = ({ productId }) => {
         } catch (error) {
             console.error("Failed to create variants:", error);
 
-            const errorData = error.response?.data;
-
             toast.error(
-                errorData?.message ||
-                "Unable to create variants."
+                extractErrorMessage(error, "Unable to create variants.")
             );
         }
     };
@@ -197,8 +195,7 @@ const ProductSizesVariants = ({ productId }) => {
             console.error("Failed to update variant:", error);
 
             toast.error(
-                error.response?.data?.message ||
-                "Unable to update variant."
+                extractErrorMessage(error, "Unable to update variant.")
             );
         }
     };
@@ -226,8 +223,7 @@ const ProductSizesVariants = ({ productId }) => {
             console.error("Failed to update variant status:", error);
 
             toast.error(
-                error.response?.data?.message ||
-                "Unable to update variant status."
+                extractErrorMessage(error, "Unable to update variant status.")
             );
         } finally {
             setStatusUpdatingId(null);

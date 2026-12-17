@@ -4,6 +4,7 @@ import ImageCropper from "../../common/admin/ImageCropper";
 import ImagePreviewModal from "../../common/admin/ImagePreviewModal";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import SortableImageItem from "./SortableImageItem";
+import { extractErrorMessage } from "../../../utils/errors";
 
 import {
     getProductColours,
@@ -138,8 +139,7 @@ const ProductImages = ({ productId }) => {
             setImages(oldImages);
 
             toast.error(
-                error.response?.data?.message ||
-                "Unable to update image order."
+                extractErrorMessage(error, "Unable to update image order.")
             );
         }
     };
@@ -228,11 +228,10 @@ const ProductImages = ({ productId }) => {
         } catch (error) {
             console.error("Failed to upload product image:", error);
 
-            const message =
-                error.response?.data?.image?.[0] ||
-                error.response?.data?.detail ||
-                error.response?.data?.message ||
-                "Unable to upload product image.";
+            const message = extractErrorMessage(
+                error,
+                "Unable to upload product image."
+            );
 
             toast.error(message);
         } finally {
@@ -252,11 +251,10 @@ const ProductImages = ({ productId }) => {
         } catch (error) {
             console.error("Failed to update primary image:", error);
 
-            const message =
-                error.response?.data?.detail ||
-                error.response?.data?.message ||
-                error.response?.data?.is_primary?.[0] ||
-                "Unable to update primary image.";
+            const message = extractErrorMessage(
+                error,
+                "Unable to update primary image."
+            );
 
             toast.error(message);
         }
@@ -279,10 +277,10 @@ const ProductImages = ({ productId }) => {
         } catch (error) {
             console.error("Failed to delete product image:", error);
 
-            const message =
-                error.response?.data?.detail ||
-                error.response?.data?.message ||
-                "Unable to delete product image.";
+            const message = extractErrorMessage(
+                error,
+                "Unable to delete product image."
+            );
 
             toast.error(message);
         } finally {

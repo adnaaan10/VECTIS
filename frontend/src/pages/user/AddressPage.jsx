@@ -15,29 +15,7 @@ import {
     deleteAddress,
     setDefaultAddress,
 } from "../../services/UserService/addressService";
-
-
-const getErrorMessage = (err) => {
-    const data = err.response?.data;
-
-    if (typeof data?.detail === "string") {
-        return data.detail;
-    }
-
-    if (typeof data?.message === "string") {
-        return data.message;
-    }
-
-    if (data && typeof data === "object") {
-        const firstError = Object.values(data).flat()[0];
-
-        if (typeof firstError === "string") {
-            return firstError;
-        }
-    }
-
-    return "Something went wrong. Please try again.";
-};
+import { extractErrorMessage } from "../../utils/errors";
 
 
 const AddressPage = () => {
@@ -66,7 +44,12 @@ const AddressPage = () => {
             setAddresses(data);
 
         } catch (err) {
-            setError(getErrorMessage(err));
+            setError(
+                extractErrorMessage(
+                    err,
+                    "Something went wrong. Please try again."
+                )
+            );
         } finally {
             setLoading(false);
         }
@@ -126,7 +109,12 @@ const AddressPage = () => {
             await fetchAddresses();
 
         } catch (err) {
-            setError(getErrorMessage(err));
+            setError(
+                extractErrorMessage(
+                    err,
+                    "Something went wrong. Please try again."
+                )
+            );
         } finally {
             setSubmitting(false);
         }
@@ -146,7 +134,12 @@ const AddressPage = () => {
             await fetchAddresses();
 
         } catch (err) {
-            setError(getErrorMessage(err));
+            setError(
+                extractErrorMessage(
+                    err,
+                    "Something went wrong. Please try again."
+                )
+            );
         }
     };
 
@@ -172,7 +165,10 @@ const AddressPage = () => {
             await fetchAddresses();
 
         }catch(err){
-            const message = getErrorMessage();
+            const message = extractErrorMessage(
+                err,
+                "Something went wrong. Please try again."
+            );
             setError(message);
 
         }finally{

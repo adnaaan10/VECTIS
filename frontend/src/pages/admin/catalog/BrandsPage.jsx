@@ -15,6 +15,7 @@ import BrandForm from "../../../components/admin/catalog/BrandForm";
 import Pagination from "../../../components/common/Pagination";
 import ConfirmDialog from "../../../components/common/ConfirmDialog";
 import Button from "../../../components/common/Button";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -89,10 +90,7 @@ const BrandsPage = () => {
         } catch (err) {
             if (currentRequest !== requestId.current) return;
 
-            const message =
-                err?.response?.data?.detail ||
-                err?.response?.data?.message ||
-                "Failed to load brands.";
+            const message = extractErrorMessage(err, "Failed to load brands.");
 
             setError(message);
             toast.error(message);
@@ -153,15 +151,7 @@ const BrandsPage = () => {
             await fetchBrands({ silent: true });
 
         } catch (err) {
-            const data = err?.response?.data;
-
-            const message =
-                data?.detail ||
-                data?.message ||
-                data?.name?.[0] ||
-                data?.logo?.[0] ||
-                data?.description?.[0] ||
-                "Failed to save brand.";
+            const message = extractErrorMessage(err, "Failed to save brand.");
 
             toast.error(message);
         } finally {
@@ -215,10 +205,10 @@ const BrandsPage = () => {
             await fetchBrands({ silent: true });
 
         } catch (err) {
-            const message =
-                err?.response?.data?.message ||
-                err?.response?.data?.detail ||
-                "Failed to update brand status.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to update brand status."
+            );
 
             toast.error(message);
         } finally {

@@ -7,6 +7,7 @@ import SmartImage from "../../components/common/SmartImage";
 import Pagination from "../../components/common/Pagination";
 
 import orderService from "../../services/orderService/orderService";
+import { extractErrorMessage } from "../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -75,8 +76,10 @@ const MyOrdersPage = () => {
             setCount(data.count || 0);
         } catch (err) {
             setError(
-                err.response?.data?.detail ||
-                "Unable to load your orders. Please try again."
+                extractErrorMessage(
+                    err,
+                    "Unable to load your orders. Please try again."
+                )
             );
         } finally {
             setLoading(false);

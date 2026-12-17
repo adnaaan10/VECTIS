@@ -21,6 +21,7 @@ import ProductForm from "../../../components/admin/products/ProductForm";
 import DeletedProductTable from "../../../components/admin/products/DeletedProductTable";
 
 import ConfirmDialog from "../../../components/common/ConfirmDialog";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -95,10 +96,10 @@ const ProductsPage = () => {
         } catch (err) {
             if (currentRequest !== requestId.current) return;
 
-            const message =
-                err?.response?.data?.detail ||
-                err?.response?.data?.message ||
-                "Failed to load products.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to load products."
+            );
 
             setError(message);
             toast.error(message);
@@ -149,12 +150,10 @@ const ProductsPage = () => {
 
             await fetchProducts({ silent: true });
         } catch (err) {
-            const responseData = err?.response?.data;
-
-            const message =
-                responseData?.message ||
-                responseData?.detail ||
-                "Unable to save product.";
+            const message = extractErrorMessage(
+                err,
+                "Unable to save product."
+            );
 
             toast.error(message);
         } finally {
@@ -196,10 +195,10 @@ const ProductsPage = () => {
 
             await fetchProducts({ silent: true });
         } catch (err) {
-            const message =
-                err?.response?.data?.message ||
-                err?.response?.data?.detail ||
-                "Unable to delete product.";
+            const message = extractErrorMessage(
+                err,
+                "Unable to delete product."
+            );
 
             toast.error(message);
         } finally {
@@ -219,10 +218,10 @@ const ProductsPage = () => {
 
             await fetchProducts({ silent: true });
         } catch (err) {
-            const message =
-                err?.response?.data?.message ||
-                err?.response?.data?.detail ||
-                "Unable to restore product.";
+            const message = extractErrorMessage(
+                err,
+                "Unable to restore product."
+            );
 
             toast.error(message);
         } finally {

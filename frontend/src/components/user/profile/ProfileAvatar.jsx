@@ -7,6 +7,7 @@ import {
     uploadUserAvatar,
     removeUserAvatar,
 } from "../../../services/UserService/userService";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
@@ -122,9 +123,10 @@ const ProfileAvatar = () => {
         } catch (error) {
 
             setError(
-                error.response?.data?.avatar?.[0] ||
-                error.response?.data?.message ||
-                "Unable to upload profile picture. Please try again."
+                extractErrorMessage(
+                    error,
+                    "Unable to upload profile picture. Please try again."
+                )
             );
 
         } finally {
@@ -159,8 +161,10 @@ const ProfileAvatar = () => {
         } catch (error) {
 
             setError(
-                error.response?.data?.message ||
-                "Unable to remove profile picture. Please try again."
+                extractErrorMessage(
+                    error,
+                    "Unable to remove profile picture. Please try again."
+                )
             );
 
         } finally {

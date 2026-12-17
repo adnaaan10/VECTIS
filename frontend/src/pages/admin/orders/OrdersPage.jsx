@@ -7,6 +7,7 @@ import { getAdminOrders } from "../../../services/AdminOrderService/AdminOrderSe
 import OrderTable from "../../../components/admin/orders/OrderTable";
 import Pagination from "../../../components/common/Pagination";
 import CustomDropdown from "../../../components/common/CustomDropdown";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -102,12 +103,7 @@ const OrdersPage = () => {
                     return;
                 }
 
-                const message =
-                    err?.response?.data?.detail ||
-                    err?.response?.data?.message ||
-                    err?.response?.data?.order_status?.[0] ||
-                    err?.response?.data?.payment_status?.[0] ||
-                    "Failed to load orders.";
+                const message = extractErrorMessage(err, "Failed to load orders.");
 
                 setError(message);
                 setLoading(false);

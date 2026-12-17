@@ -10,6 +10,7 @@ import {
 } from "../../../services/AdminProductService/AdminProductService";
 
 import ConfirmDialog from "../../common/ConfirmDialog";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const ProductColours = ({ productId }) => {
     const [colours, setColours] = useState([]);
@@ -73,14 +74,10 @@ const ProductColours = ({ productId }) => {
 
             await fetchColours();
         } catch (error) {
-            const responseData = error?.response?.data;
-
-            const message =
-                responseData?.colour_name?.[0] ||
-                responseData?.colour_code?.[0] ||
-                responseData?.detail ||
-                responseData?.message ||
-                "Unable to add colour.";
+            const message = extractErrorMessage(
+                error,
+                "Unable to add colour."
+            );
 
             toast.error(message);
         } finally {
@@ -134,14 +131,10 @@ const ProductColours = ({ productId }) => {
 
             await fetchColours();
         } catch (error) {
-            const responseData = error?.response?.data;
-
-            const message =
-                responseData?.colour_name?.[0] ||
-                responseData?.colour_code?.[0] ||
-                responseData?.detail ||
-                responseData?.message ||
-                "Unable to update colour.";
+            const message = extractErrorMessage(
+                error,
+                "Unable to update colour."
+            );
 
             toast.error(message);
         } finally {
@@ -169,12 +162,8 @@ const ProductColours = ({ productId }) => {
 
             await fetchColours();
         } catch (error) {
-            const responseData = error?.response?.data;
-
             toast.error(
-                responseData?.detail ||
-                responseData?.message ||
-                "Unable to update colour status."
+                extractErrorMessage(error, "Unable to update colour status.")
             );
         } finally {
             setSaving(false);

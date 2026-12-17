@@ -32,6 +32,8 @@ import WishlistPage from "../pages/user/WishlistPage";
 import CouponPage from "../pages/admin/coupons/CouponsPage";
 import OrdersPage from "../pages/admin/orders/OrdersPage";
 import AdminOrderDetailsPage from "../pages/admin/orders/OrderDetailsPage";
+import ReturnsPage from "../pages/admin/returns/ReturnsPage";
+import ReturnDetailsPage from "../pages/admin/returns/ReturnDetailsPage";
 import CheckoutPage from "../pages/user/CheckoutPage";
 import OrderConfirmationPage from "../pages/user/OrderConfirmationPage";
 import MyOrdersPage from "../pages/user/MyOrdersPage";
@@ -87,6 +89,8 @@ function AppRouter() {
                         <Route path="products/:productId/manage" element={<ProductManagementPage/>} />
                         <Route path="orders" element={<OrdersPage />} />
                         <Route path="orders/:orderId" element={<AdminOrderDetailsPage />} />
+                        <Route path="returns" element={<ReturnsPage />} />
+                        <Route path="returns/:returnId" element={<ReturnDetailsPage />} />
                         <Route path="coupons" element={<CouponPage/>} />
                     </Route>
                 </Route>

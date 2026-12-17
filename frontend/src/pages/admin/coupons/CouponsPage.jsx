@@ -15,6 +15,7 @@ import CouponForm from "../../../components/admin/coupons/CouponForm";
 import Pagination from "../../../components/common/Pagination";
 import ConfirmDialog from "../../../components/common/ConfirmDialog";
 import Button from "../../../components/common/Button";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -99,10 +100,7 @@ const CouponsPage = () => {
         } catch (err) {
             if (currentRequest !== requestId.current) return;
 
-            const message =
-                err?.response?.data?.detail ||
-                err?.response?.data?.message ||
-                "Failed to load coupons.";
+            const message = extractErrorMessage(err, "Failed to load coupons.");
 
             setError(message);
             toast.error(message);
@@ -162,22 +160,7 @@ const CouponsPage = () => {
             await fetchCoupons({ silent: true });
 
         } catch (err) {
-            const data = err?.response?.data;
-
-            const message =
-                data?.detail ||
-                data?.message ||
-                data?.code?.[0] ||
-                data?.discount_type?.[0] ||
-                data?.discount_value?.[0] ||
-                data?.minimum_order_amount?.[0] ||
-                data?.maximum_discount?.[0] ||
-                data?.start_date?.[0] ||
-                data?.expiry_date?.[0] ||
-                data?.total_usage_limit?.[0] ||
-                data?.per_user_limit?.[0] ||
-                data?.non_field_errors?.[0] ||
-                "Failed to save coupon.";
+            const message = extractErrorMessage(err, "Failed to save coupon.");
 
             toast.error(message);
         } finally {
@@ -231,10 +214,10 @@ const CouponsPage = () => {
             await fetchCoupons({ silent: true });
 
         } catch (err) {
-            const message =
-                err?.response?.data?.message ||
-                err?.response?.data?.detail ||
-                "Failed to update coupon status.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to update coupon status."
+            );
 
             toast.error(message);
         } finally {
@@ -283,10 +266,10 @@ const CouponsPage = () => {
             await fetchCoupons({ silent: true });
 
         } catch (err) {
-            const message =
-                err?.response?.data?.message ||
-                err?.response?.data?.detail ||
-                "Failed to delete coupon.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to delete coupon."
+            );
 
             toast.error(message);
         } finally {

@@ -13,6 +13,7 @@ import CustomerFilters from "../../components/admin/CustomerFilter";
 import CustomerTable from "../../components/admin/CustomerTable";
 import Pagination from "../../components/common/Pagination";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
+import { extractErrorMessage } from "../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -88,11 +89,10 @@ const Customers = () => {
         } catch (err) {
             if (currentRequest !== requestId.current) return;
 
-            const message =
-                err?.response?.data?.detail ||
-                err?.response?.data?.message ||
-                err?.response?.data?.status ||
-                "Failed to load customers.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to load customers."
+            );
 
             setError(message);
 
@@ -178,10 +178,10 @@ const Customers = () => {
             await fetchCustomers({ silent: true });
 
         } catch (err) {
-            const message =
-                err?.response?.data?.message ||
-                err?.response?.data?.detail ||
-                `Failed to ${action} customer.`;
+            const message = extractErrorMessage(
+                err,
+                `Failed to ${action} customer.`
+            );
 
             toast.error(message);
         } finally {

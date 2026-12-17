@@ -14,6 +14,7 @@ import {
     getPublicProducts,
     getPublicCategories,
 } from "../../services/PublicCatalogService/publicCatalogService";
+import { extractErrorMessage } from "../../utils/errors";
 
 const PAGE_SIZE = 9;
 
@@ -104,10 +105,10 @@ const ProductsPage = () => {
         } catch (err) {
             if (currentRequest !== requestId.current) return;
 
-            const message =
-                err?.response?.data?.detail ||
-                err?.response?.data?.message ||
-                "Failed to load products.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to load products."
+            );
 
             setError(message);
         } finally {

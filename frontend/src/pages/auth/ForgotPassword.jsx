@@ -9,6 +9,7 @@ import EmailInput from "../../components/common/EmailInput";
 import Button from "../../components/common/Button";
 import authBgImage from "../../assets/images/auth-bg.jpeg";
 import { forgotPassword } from "../../services/auth/authService";
+import { extractErrorMessage } from "../../utils/errors";
 
 const ForgotPassword = () => {
 
@@ -33,10 +34,10 @@ const ForgotPassword = () => {
 
         } catch (err) {
 
-            const errorMessage =
-                err.response?.data?.email?.[0] ||
-                err.response?.data?.message ||
-                "Unable to process your request. Please try again.";
+            const errorMessage = extractErrorMessage(
+                err,
+                "Unable to process your request. Please try again."
+            );
 
             setError(errorMessage);
             toast.error(errorMessage);

@@ -4,6 +4,7 @@ import { LoaderCircle, RefreshCw, Wallet } from "lucide-react";
 import AccountLayout from "../../components/user/profile/AccountLayout";
 import Pagination from "../../components/common/Pagination";
 import walletService from "../../services/WalletService/walletService";
+import { extractErrorMessage } from "../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -39,21 +40,6 @@ const formatCurrency = (amount) => {
 const formatSourceLabel = (source) => {
     if (!source) return "Wallet Transaction";
     return SOURCE_LABELS[source] || source.replaceAll("_", " ");
-};
-
-const extractErrorMessage = (err, fallback) => {
-    const data = err?.response?.data;
-    if (!data) return fallback;
-
-    if (typeof data === "string") return data.trim() || fallback;
-    if (typeof data.detail === "string" && data.detail.trim()) {
-        return data.detail.trim();
-    }
-    if (typeof data.message === "string" && data.message.trim()) {
-        return data.message.trim();
-    }
-
-    return fallback;
 };
 
 const MyWalletPage = () => {

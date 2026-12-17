@@ -12,6 +12,7 @@ import {
 import { getCategories } from "../../../services/AdminCatalogService/AdminCatalogService";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import Button from "../../common/Button";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const ProductCategories = ({ productId }) => {
     const [assignedCategories, setAssignedCategories] = useState([]);
@@ -109,12 +110,10 @@ const ProductCategories = ({ productId }) => {
 
             await fetchCategories();
         } catch (error) {
-            const responseData = error?.response?.data;
-
-            const message =
-                responseData?.category?.[0] ||
-                responseData?.detail ||
-                "Unable to assign category.";
+            const message = extractErrorMessage(
+                error,
+                "Unable to assign category."
+            );
 
             toast.error(message);
         } finally {
@@ -139,9 +138,10 @@ const ProductCategories = ({ productId }) => {
 
             await fetchCategories();
         } catch (error) {
-            const message =
-                error?.response?.data?.detail ||
-                "Unable to remove category.";
+            const message = extractErrorMessage(
+                error,
+                "Unable to remove category."
+            );
 
             toast.error(message);
         } finally {

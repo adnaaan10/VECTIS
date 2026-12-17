@@ -15,6 +15,7 @@ import SizeForm from "../../../components/admin/catalog/SizeForm";
 import Pagination from "../../../components/common/Pagination";
 import ConfirmDialog from "../../../components/common/ConfirmDialog";
 import Button from "../../../components/common/Button";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -89,10 +90,7 @@ const SizesPage = () => {
         } catch (err) {
             if (currentRequest !== requestId.current) return;
 
-            const message =
-                err?.response?.data?.detail ||
-                err?.response?.data?.message ||
-                "Failed to load sizes.";
+            const message = extractErrorMessage(err, "Failed to load sizes.");
 
             setError(message);
             toast.error(message);
@@ -157,13 +155,7 @@ const SizesPage = () => {
             }
 
         } catch (err) {
-            const data = err?.response?.data;
-
-            const message =
-                data?.detail ||
-                data?.message ||
-                data?.size_uk?.[0] ||
-                "Failed to save size.";
+            const message = extractErrorMessage(err, "Failed to save size.");
 
             toast.error(message);
         } finally {
@@ -217,10 +209,10 @@ const SizesPage = () => {
             await fetchSizes({ silent: true });
 
         } catch (err) {
-            const message =
-                err?.response?.data?.message ||
-                err?.response?.data?.detail ||
-                "Failed to update size status.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to update size status."
+            );
 
             toast.error(message);
         } finally {

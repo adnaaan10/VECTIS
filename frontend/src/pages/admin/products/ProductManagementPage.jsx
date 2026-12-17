@@ -12,6 +12,7 @@ import ProductColours from "../../../components/admin/products/ProductColours";
 import ProductImages from "../../../components/admin/products/ProductImages";
 import ProductSizesVariants from "../../../components/admin/products/ProductSizesVariants";
 import ConfirmDialog from "../../../components/common/ConfirmDialog";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const tabs = [
     { id: "details", label: "Details" },
@@ -50,8 +51,7 @@ const ProductManagementPage = () => {
             } catch (error) {
                 console.error("Failed to fetch product:", error);
                 setError(
-                    error.response?.data?.detail ||
-                    "Failed to load product details."
+                    extractErrorMessage(error, "Failed to load product details.")
                 );
             } finally {
                 setLoading(false);
@@ -79,12 +79,10 @@ const ProductManagementPage = () => {
             setProduct(data);
 
         } catch (err) {
-            const responseData = err?.response?.data;
-
-            const message =
-                responseData?.message ||
-                responseData?.detail ||
-                "Unable to update product.";
+            const message = extractErrorMessage(
+                err,
+                "Unable to update product."
+            );
 
             toast.error(message);
         } finally {
@@ -112,7 +110,7 @@ const ProductManagementPage = () => {
                 );
             } else {
                 toast.error(
-                    data?.message || "Failed to publish product."
+                    extractErrorMessage(error, "Failed to publish product.")
                 );
             }
 
@@ -145,10 +143,8 @@ const ProductManagementPage = () => {
 
             return true;
         } catch (error) {
-            const data = error.response?.data;
-
             toast.error(
-                data?.message || "Failed to deactivate product."
+                extractErrorMessage(error, "Failed to deactivate product.")
             );
 
             return false;
@@ -188,7 +184,7 @@ const ProductManagementPage = () => {
                 );
             } else {
                 toast.error(
-                    data?.message || "Failed to reactivate product."
+                    extractErrorMessage(error, "Failed to reactivate product.")
                 );
             }
 

@@ -13,6 +13,7 @@ import Breadcrumbs from "../../components/common/Breadcrumbs";
 import cartService from "../../services/CartService/cartService";
 import { useCart } from "../../context/CartContext";
 import { toast } from "react-toastify";
+import { extractErrorMessage } from "../../utils/errors";
 
 const ProductDetailPage = () => {
     const { productId } = useParams();
@@ -84,9 +85,10 @@ const ProductDetailPage = () => {
                 setCartError("Please log in to add products to your cart.");
             } else {
                 setCartError(
-                    err.response?.data?.detail ||
-                    err.response?.data?.quantity ||
-                    "Unable to add this product to your cart."
+                    extractErrorMessage(
+                        err,
+                        "Unable to add this product to your cart."
+                    )
                 );
             }
         } finally {
@@ -157,8 +159,7 @@ const ProductDetailPage = () => {
 
         } catch (err) {
             setWishlistError(
-                err.response?.data?.detail ||
-                "Unable to update your wishlist."
+                extractErrorMessage(err, "Unable to update your wishlist.")
             );
         } finally {
             setWishlistLoadingAction(false);

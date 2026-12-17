@@ -396,3 +396,90 @@ class CustomerReturnRequestListSerializer(ReturnRequestSerializer):
             "order_item",
         ]
         read_only_fields = fields
+
+
+class AdminReturnOrderSummarySerializer(serializers.ModelSerializer):
+    coupon_code = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Order
+        fields = [
+            "order_status",
+            "payment_method",
+            "payment_status",
+            "subtotal",
+            "discount_amount",
+            "shipping_charge",
+            "total_amount",
+            "coupon_code",
+        ]
+        read_only_fields = fields
+
+    def get_coupon_code(self, obj):
+        redemption = getattr(obj, "coupon_redemption", None)
+        return (
+            redemption.coupon.code
+            if redemption and redemption.coupon
+            else None
+        )
+
+
+class AdminReturnRequestListSerializer(ReturnRequestSerializer):
+    order_number = serializers.CharField(
+        source="order.order_number",
+        read_only=True,
+    )
+    customer = serializers.SerializerMethodField()
+    order_item = OrderListItemSerializer(read_only=True)
+
+    class Meta(ReturnRequestSerializer.Meta):
+        fields = ReturnRequestSerializer.Meta.fields + [
+            "order_number",
+            "customer",
+            "order_item",
+        ]
+        read_only_fields = fields
+
+    def get_customer(self, obj):
+        user = obj.order.user
+        full_name = f"{user.first_name} {user.last_name}".strip()
+        shipping_address = getattr(obj.order, "shipping_address", None)
+        phone = user.phone or (
+            shipping_address.phone if shipping_address else ""
+        )
+
+        return {
+            "id": str(user.id),
+            "name": full_name or user.email,
+            "email": user.email,
+            "phone": phone,
+        }
+
+
+class AdminReturnRequestDetailSerializer(AdminReturnRequestListSerializer):
+    order_item = OrderDetailItemSerializer(read_only=True)
+    order_summary = AdminReturnOrderSummarySerializer(
+        source="order",
+        read_only=True,
+    )
+    shipping_address = OrderAddressSerializer(
+        source="order.shipping_address",
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta(AdminReturnRequestListSerializer.Meta):
+        fields = AdminReturnRequestListSerializer.Meta.fields + [
+            "order_summary",
+            "shipping_address",
+        ]
+        read_only_fields = fields
+
+
+class AdminReturnRequestStatusUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[
+            ReturnRequest.Status.APPROVED,
+            ReturnRequest.Status.REJECTED,
+        ]
+    )

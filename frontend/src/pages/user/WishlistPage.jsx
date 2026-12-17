@@ -13,6 +13,7 @@ import {
 import wishlistService from "../../services/WishlistService/wishlistService";
 import SmartImage from "../../components/common/SmartImage";
 import { useWishlist } from "../../context/WishlistContext";
+import { extractErrorMessage } from "../../utils/errors";
 
 const WishlistPage = () => {
     const { wishlist, fetchWishlist } = useWishlist();
@@ -34,8 +35,10 @@ const WishlistPage = () => {
                 setIsUnauthenticated(true);
             } else {
                 setError(
-                    err.response?.data?.detail ||
-                    "Unable to load your wishlist. Please try again."
+                    extractErrorMessage(
+                        err,
+                        "Unable to load your wishlist. Please try again."
+                    )
                 );
             }
         } finally {
@@ -57,8 +60,10 @@ const WishlistPage = () => {
 
         } catch (err) {
             setError(
-                err.response?.data?.detail ||
-                "Unable to remove this product from your wishlist."
+                extractErrorMessage(
+                    err,
+                    "Unable to remove this product from your wishlist."
+                )
             );
         } finally {
             setRemovingItem(null);

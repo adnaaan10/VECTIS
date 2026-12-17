@@ -8,6 +8,7 @@ import { useWishlist } from "../../context/WishlistContext";
 import { useAuth } from "../../context/AuthContext";
 import wishlistService from "../../services/WishlistService/wishlistService";
 import { toast } from "react-toastify";
+import { extractErrorMessage } from "../../utils/errors";
 
 const ProductCard = ({ product }) => {
 
@@ -74,8 +75,7 @@ const ProductCard = ({ product }) => {
 
     } catch (err) {
         setWishlistError(
-            err.response?.data?.detail ||
-            "Unable to update your wishlist."
+            extractErrorMessage(err, "Unable to update your wishlist.")
         );
     } finally {
         setActionLoading(false);

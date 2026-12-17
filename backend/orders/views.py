@@ -20,10 +20,17 @@ from .serializers import (
     OrderDetailSerializer,
     AdminOrderListSerializer,
     AdminOrderDetailSerializer,
+    AdminReturnRequestListSerializer,
+    AdminReturnRequestDetailSerializer,
+    AdminReturnRequestStatusUpdateSerializer,
     VerifyRazorpayPaymentSerializer,
     RazorpayPaymentFailureSerializer
 )
-from .return_services import create_return_request
+from .return_services import (
+    complete_return_request,
+    create_return_request,
+    update_return_request_status,
+)
 from .services import (
     create_order,
     update_order_status,
@@ -295,6 +302,128 @@ class AdminOrderDetailView(APIView):
         serializer = AdminOrderDetailSerializer(order)
 
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class AdminReturnRequestListView(ListAPIView):
+    serializer_class = AdminReturnRequestListSerializer
+    permission_classes = [IsAdminUser]
+    pagination_class = OrderPagination
+    filter_backends = [SearchFilter, OrderingFilter]
+
+    search_fields = [
+        "order__order_number",
+        "order__user__email",
+        "order__user__first_name",
+        "order__user__last_name",
+        "order__user__phone",
+        "order__shipping_address__full_name",
+        "order__shipping_address__phone",
+    ]
+
+    ordering_fields = [
+        "created_at",
+        "updated_at",
+        "status",
+    ]
+    ordering = ["-created_at", "-id"]
+
+    def get_queryset(self):
+        queryset = ReturnRequest.objects.select_related(
+            "order",
+            "order__user",
+            "order__shipping_address",
+            "order_item",
+        )
+
+        return_status = (
+            self.request.query_params.get("status", "").strip().upper()
+        )
+        if return_status and return_status != "ALL":
+            if return_status not in ReturnRequest.Status.values:
+                raise ValidationError({
+                    "status": "Invalid return request status."
+                })
+            queryset = queryset.filter(status=return_status)
+
+        return queryset
+
+
+class AdminReturnRequestDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request, return_id):
+        return_request = get_object_or_404(
+            ReturnRequest.objects.select_related(
+                "order",
+                "order__user",
+                "order__shipping_address",
+                "order__coupon_redemption__coupon",
+                "order_item",
+            ),
+            id=return_id,
+        )
+
+        serializer = AdminReturnRequestDetailSerializer(return_request)
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class AdminReturnRequestStatusUpdateView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, return_id):
+        serializer = AdminReturnRequestStatusUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        return_request = update_return_request_status(
+            return_id=return_id,
+            new_status=serializer.validated_data["status"],
+        )
+
+        message = (
+            "Return request approved successfully."
+            if return_request.status == ReturnRequest.Status.APPROVED
+            else "Return request rejected successfully."
+        )
+
+        return Response(
+            {
+                "message": message,
+                "id": str(return_request.id),
+                "order_id": str(return_request.order_id),
+                "order_item_id": str(return_request.order_item_id),
+                "status": return_request.status,
+                "updated_at": return_request.updated_at,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminReturnRequestCompleteView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def post(self, request, return_id):
+        return_request, wallet_tx = complete_return_request(
+            return_id=return_id
+        )
+
+        return Response(
+            {
+                "message": "Return request completed successfully.",
+                "id": str(return_request.id),
+                "order_id": str(return_request.order_id),
+                "order_item_id": str(return_request.order_item_id),
+                "status": return_request.status,
+                "refunded_amount": (
+                    str(wallet_tx.amount) if wallet_tx is not None else None
+                ),
+                "wallet_transaction_id": (
+                    str(wallet_tx.id) if wallet_tx is not None else None
+                ),
+                "updated_at": return_request.updated_at,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class OrderStatusUpdateView(APIView):

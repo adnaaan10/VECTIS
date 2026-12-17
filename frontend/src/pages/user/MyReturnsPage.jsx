@@ -12,6 +12,7 @@ import AccountLayout from "../../components/user/profile/AccountLayout";
 import SmartImage from "../../components/common/SmartImage";
 import Pagination from "../../components/common/Pagination";
 import orderService from "../../services/orderService/orderService";
+import { extractErrorMessage } from "../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -35,21 +36,6 @@ const formatPrice = (amount) => {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     })}`;
-};
-
-const extractErrorMessage = (err, fallback) => {
-    const data = err?.response?.data;
-    if (!data) return fallback;
-
-    if (typeof data === "string") return data.trim() || fallback;
-    if (typeof data.detail === "string" && data.detail.trim()) {
-        return data.detail.trim();
-    }
-    if (typeof data.message === "string" && data.message.trim()) {
-        return data.message.trim();
-    }
-
-    return fallback;
 };
 
 const getStatusStyle = (status) => {

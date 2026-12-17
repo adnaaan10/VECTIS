@@ -14,6 +14,7 @@ import {
 } from "../../services/auth/authService";
 
 import { useAuth } from "../../context/AuthContext";
+import { extractErrorMessage } from "../../utils/errors";
 
 
 const ChangeEmailPage = () => {
@@ -46,19 +47,6 @@ const ChangeEmailPage = () => {
         return () => clearInterval(timer);
 
     }, [remainingSeconds]);
-
-
-    // Extract backend error messages
-    const getErrorMessage = (data) => {
-
-        if (typeof data === "string") return data;
-
-        if (data?.detail) return data.detail;
-
-        if (data?.message) return data.message;
-
-        return "Something went wrong. Please try again.";
-    };
 
 
     // Request email change OTP
@@ -111,7 +99,12 @@ const ChangeEmailPage = () => {
                         : data.new_email
                 );
             } else {
-                setError(getErrorMessage(data));
+                setError(
+                    extractErrorMessage(
+                        err,
+                        "Something went wrong. Please try again."
+                    )
+                );
             }
 
         } finally {
@@ -167,7 +160,12 @@ const ChangeEmailPage = () => {
                         : data.otp
                 );
             } else {
-                setError(getErrorMessage(data));
+                setError(
+                    extractErrorMessage(
+                        err,
+                        "Something went wrong. Please try again."
+                    )
+                );
             }
 
         } finally {
@@ -207,7 +205,12 @@ const ChangeEmailPage = () => {
                 setRemainingSeconds(data.remaining_seconds);
             }
 
-            setError(getErrorMessage(data));
+            setError(
+                extractErrorMessage(
+                    err,
+                    "Something went wrong. Please try again."
+                )
+            );
 
         } finally {
             setLoading(false);

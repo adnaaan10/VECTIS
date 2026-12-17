@@ -15,6 +15,7 @@ import CategoryForm from "../../../components/admin/catalog/CategoryForm";
 import Pagination from "../../../components/common/Pagination";
 import ConfirmDialog from "../../../components/common/ConfirmDialog";
 import Button from "../../../components/common/Button";
+import { extractErrorMessage } from "../../../utils/errors";
 
 const PAGE_SIZE = 10;
 
@@ -89,10 +90,10 @@ const CategoriesPage = () => {
         } catch (err) {
             if (currentRequest !== requestId.current) return;
 
-            const message =
-                err?.response?.data?.detail ||
-                err?.response?.data?.message ||
-                "Failed to load categories.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to load categories."
+            );
 
             setError(message);
             toast.error(message);
@@ -152,16 +153,10 @@ const CategoriesPage = () => {
             await fetchCategories({ silent: true });
 
         } catch (err) {
-            const data = err?.response?.data;
-
-            const message =
-                data?.detail ||
-                data?.message ||
-                data?.name?.[0] ||
-                data?.image?.[0] ||
-                data?.description?.[0] ||
-                data?.non_field_errors?.[0] ||
-                "Failed to save category.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to save category."
+            );
 
             toast.error(message);
         } finally {
@@ -215,10 +210,10 @@ const CategoriesPage = () => {
             await fetchCategories({ silent: true });
 
         } catch (err) {
-            const message =
-                err?.response?.data?.message ||
-                err?.response?.data?.detail ||
-                "Failed to update category status.";
+            const message = extractErrorMessage(
+                err,
+                "Failed to update category status."
+            );
 
             toast.error(message);
         } finally {

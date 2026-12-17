@@ -15,6 +15,7 @@ import cartService from "../../services/CartService/cartService";
 import SmartImage from "../../components/common/SmartImage";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
+import { extractErrorMessage } from "../../utils/errors";
 
 
 const CartPage = () => {
@@ -42,8 +43,10 @@ const CartPage = () => {
                 setIsUnauthenticated(true);
             } else {
                 setError(
-                    err.response?.data?.detail ||
-                    "Unable to load your cart. Please try again."
+                    extractErrorMessage(
+                        err,
+                        "Unable to load your cart. Please try again."
+                    )
                 );
             }
         } finally {
@@ -69,8 +72,7 @@ const CartPage = () => {
 
         } catch (err) {
             setError(
-                err.response?.data?.detail ||
-                "Unable to update quantity."
+                extractErrorMessage(err, "Unable to update quantity.")
             );
         } finally {
             setUpdatingItem(null);
@@ -86,8 +88,7 @@ const CartPage = () => {
             await fetchCart();
         } catch (err) {
             setError(
-                err.response?.data?.detail ||
-                "Unable to remove item."
+                extractErrorMessage(err, "Unable to remove item.")
             );
         } finally {
             setRemovingItem(null);
@@ -104,8 +105,7 @@ const CartPage = () => {
             setShowClearDialog(false);
         } catch (err) {
             setError(
-                err.response?.data?.detail ||
-                "Unable to clear your cart."
+                extractErrorMessage(err, "Unable to clear your cart.")
             );
         } finally {
             setClearingCart(false);

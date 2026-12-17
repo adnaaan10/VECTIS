@@ -1,11 +1,16 @@
+from decimal import Decimal, ROUND_HALF_UP
 import logging
 
 from django.db import IntegrityError, transaction
-from rest_framework.exceptions import ValidationError
+from django.db.models import Sum
+from rest_framework.exceptions import NotFound, ValidationError
 
 from common.services.cloudinary_service import delete_image, upload_image
+from products.models import ProductVariant
+from wallet.models import WalletTransaction
 
 from .models import Order, OrderItem, ReturnRequest
+from .services import _refund_cancelled_order_to_wallet
 
 logger = logging.getLogger(__name__)
 
@@ -178,3 +183,218 @@ def create_return_request(user, order_id, order_item_id, reason, image=None):
     except Exception:
         _cleanup_uploaded_image(uploaded_image)
         raise
+
+
+@transaction.atomic
+def update_return_request_status(return_id, new_status):
+    """
+    Transition a REQUESTED ReturnRequest to APPROVED or REJECTED under a row lock.
+    Does not process wallet refunds or restore product stock.
+    """
+    if new_status not in {
+        ReturnRequest.Status.APPROVED,
+        ReturnRequest.Status.REJECTED,
+    }:
+        raise ValidationError({
+            "status": "Return request status can only be updated to APPROVED or REJECTED."
+        })
+
+    try:
+        return_request = (
+            ReturnRequest.objects
+            .select_for_update()
+            .get(id=return_id)
+        )
+    except ReturnRequest.DoesNotExist:
+        raise NotFound({
+            "return_request": "Return request not found."
+        })
+
+    if return_request.status == ReturnRequest.Status.APPROVED:
+        raise ValidationError({
+            "status": "This return request has already been approved."
+        })
+
+    if return_request.status == ReturnRequest.Status.REJECTED:
+        raise ValidationError({
+            "status": "This return request has already been rejected."
+        })
+
+    if return_request.status == ReturnRequest.Status.COMPLETED:
+        raise ValidationError({
+            "status": "Completed return requests cannot be updated."
+        })
+
+    if return_request.status != ReturnRequest.Status.REQUESTED:
+        raise ValidationError({
+            "status": "Only requested return requests can be reviewed."
+        })
+
+    return_request.status = new_status
+    return_request.save(update_fields=["status", "updated_at"])
+
+    return return_request
+
+
+def _calculate_return_refund_amount(order, order_item, quantity_to_return):
+    """
+    Calculate the eligible net item refund after proportional coupon discount,
+    excluding shipping charges and capped by remaining net item value.
+    """
+    if quantity_to_return <= 0:
+        return Decimal("0.00")
+
+    item_gross = order_item.unit_price * quantity_to_return
+    if item_gross <= Decimal("0.00"):
+        return Decimal("0.00")
+
+    if order.discount_amount > Decimal("0.00") and order.subtotal > Decimal("0.00"):
+        discount_share = (
+            (item_gross * order.discount_amount) / order.subtotal
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        discount_share = min(discount_share, item_gross, order.discount_amount)
+    else:
+        discount_share = Decimal("0.00")
+
+    net_item_amount = max(Decimal("0.00"), item_gross - discount_share)
+
+    already_returned = (
+        WalletTransaction.objects
+        .filter(
+            order=order,
+            transaction_type=WalletTransaction.TransactionType.CREDIT,
+            source=WalletTransaction.TransactionSource.RETURN_REFUND,
+        )
+        .aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+    remaining_items_net_cap = max(
+        Decimal("0.00"),
+        (order.subtotal - order.discount_amount) - already_returned,
+    )
+
+    return min(net_item_amount, remaining_items_net_cap)
+
+
+@transaction.atomic
+def complete_return_request(return_id):
+    """
+    Complete an APPROVED return request atomically:
+    restore variant stock, update OrderItem.returned_quantity, issue any
+    eligible wallet refund (RAZORPAY/WALLET only, mark_fully_refunded=False),
+    and transition ReturnRequest.status to COMPLETED.
+    """
+    try:
+        return_request = (
+            ReturnRequest.objects
+            .select_for_update()
+            .get(id=return_id)
+        )
+    except ReturnRequest.DoesNotExist:
+        raise NotFound({
+            "return_request": "Return request not found."
+        })
+
+    if return_request.status == ReturnRequest.Status.COMPLETED:
+        raise ValidationError({
+            "status": "This return request has already been completed."
+        })
+
+    if return_request.status == ReturnRequest.Status.REQUESTED:
+        raise ValidationError({
+            "status": "Return request must be approved before completion."
+        })
+
+    if return_request.status == ReturnRequest.Status.REJECTED:
+        raise ValidationError({
+            "status": "Rejected return requests cannot be completed."
+        })
+
+    if return_request.status != ReturnRequest.Status.APPROVED:
+        raise ValidationError({
+            "status": "Only approved return requests can be completed."
+        })
+
+    order = (
+        Order.objects
+        .select_for_update()
+        .get(id=return_request.order_id)
+    )
+
+    if order.order_status != Order.OrderStatus.DELIVERED:
+        raise ValidationError({
+            "order": "Only delivered orders can complete return requests."
+        })
+
+    try:
+        order_item = (
+            OrderItem.objects
+            .select_for_update()
+            .get(id=return_request.order_item_id, order=order)
+        )
+    except OrderItem.DoesNotExist:
+        raise ValidationError({
+            "order_item": "Order item not found in this order."
+        })
+
+    if order_item.item_status != OrderItem.ItemStatus.ACTIVE:
+        raise ValidationError({
+            "order_item": "Cancelled order items cannot be completed for return."
+        })
+
+    if (
+        order_item.stock_reservation_status
+        != OrderItem.StockReservationStatus.CONSUMED
+    ):
+        raise ValidationError({
+            "stock": "Only shipped and delivered items can restore stock."
+        })
+
+    quantity_to_return = order_item.quantity - order_item.returned_quantity
+    if quantity_to_return <= 0:
+        raise ValidationError({
+            "order_item": "This item has already been fully returned."
+        })
+
+    try:
+        variant = (
+            ProductVariant.objects
+            .select_for_update(of=("self",))
+            .get(id=order_item.variant_id)
+        )
+    except ProductVariant.DoesNotExist:
+        raise ValidationError({
+            "stock": "Product variant not found."
+        })
+
+    variant.stock_quantity += quantity_to_return
+    variant.save(update_fields=["stock_quantity", "updated_at"])
+
+    order_item.returned_quantity += quantity_to_return
+    order_item.save(update_fields=["returned_quantity", "updated_at"])
+
+    requested_refund = _calculate_return_refund_amount(
+        order=order,
+        order_item=order_item,
+        quantity_to_return=quantity_to_return,
+    )
+
+    wallet_tx = None
+    if requested_refund > Decimal("0.00"):
+        wallet_tx = _refund_cancelled_order_to_wallet(
+            order,
+            requested_amount=requested_refund,
+            source=WalletTransaction.TransactionSource.RETURN_REFUND,
+            idempotency_key=f"return_refund:{return_request.id}",
+            order_item=order_item,
+            description=(
+                f"Return refund for {order_item.product_name} "
+                f"(order {order.order_number})"
+            ),
+            mark_fully_refunded=False,
+        )
+
+    return_request.status = ReturnRequest.Status.COMPLETED
+    return_request.save(update_fields=["status", "updated_at"])
+
+    return return_request, wallet_tx
