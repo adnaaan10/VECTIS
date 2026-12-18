@@ -12,7 +12,6 @@ import {
     Undo2,
     Ticket,
     Users,
-    BarChart3,
     LogOut,
     ShieldCheck,
 } from "lucide-react";
@@ -31,7 +30,6 @@ const NAV = [
     { label: "Returns & Refunds", to: "/admin/returns", icon: Undo2, enabled: true },
     { label: "Coupons", to: "/admin/coupons", icon: Ticket, enabled: true },
     { label: "Customers", to: "/admin/customers", icon: Users, enabled: true },
-    { label: "Sales Analytics", to: "/admin/analytics", icon: BarChart3, enabled: false },
 ];
 
 

@@ -77,6 +77,12 @@ class UserSerializer(serializers.ModelSerializer):
             )
          return value
 
+    def validate_email(self, value):
+        email = value.strip().lower()
+        if not re.match(r'^[a-zA-Z0-9._%+-]{3,}@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', email):
+            raise serializers.ValidationError("Enter a valid email address.")
+        return email
+
     def validate(self,attrs):
         if attrs["password"] != attrs["confirm_password"]:
             raise serializers.ValidationError({"confirm_password":"passwords do not match"})

@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 
 import {
     Search,
-    Bell,
     Menu,
     ChevronDown,
     LogOut,
@@ -116,22 +115,6 @@ const AdminHeader = ({ onMenuClick }) => {
 
             {/* Right section */}
             <div className="flex items-center gap-4 text-gray-600">
-
-
-                {/* Notifications placeholder */}
-                <button
-                    type="button"
-                    aria-label="Notifications"
-                    title="Notifications"
-                    onClick={() =>
-                        toast.info("Notifications are coming soon.")
-                    }
-                    className="relative hover:text-black"
-                >
-                    <Bell className="h-5 w-5" />
-
-                    <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-600" />
-                </button>
 
 
                 {/* Admin profile dropdown */}
