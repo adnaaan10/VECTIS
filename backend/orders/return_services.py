@@ -390,8 +390,7 @@ def complete_return_request(return_id):
             description=(
                 f"Return refund for {order_item.product_name} "
                 f"(order {order.order_number})"
-            ),
-            mark_fully_refunded=False,
+            )
         )
 
     return_request.status = ReturnRequest.Status.COMPLETED

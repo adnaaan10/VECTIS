@@ -69,3 +69,38 @@ class CheckoutResponseSerializer(serializers.Serializer):
         max_digits=10,
         decimal_places=2
     )
+
+
+class AvailableCouponSerializer(serializers.Serializer):
+
+    id = serializers.UUIDField()
+    code = serializers.CharField()
+    discount_type = serializers.CharField()
+    discount_value = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+    )
+    minimum_order_amount = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+    )
+    maximum_discount = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        allow_null=True,
+    )
+    expiry_date = serializers.DateTimeField()
+    estimated_discount = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+    )
+    remaining_user_uses = serializers.IntegerField(allow_null=True)
+
+
+class AvailableCouponsResponseSerializer(serializers.Serializer):
+
+    subtotal = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+    )
+    coupons = AvailableCouponSerializer(many=True)

@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { TicketPercent } from "lucide-react";
+
+import AvailableCouponsModal from "./AvailableCouponsModal";
 
 const OrderSummary = ({
     summary,
@@ -16,6 +20,13 @@ const OrderSummary = ({
     paymentInProgress ,
     orderError,
 }) => {
+    const [isCouponsModalOpen, setIsCouponsModalOpen] = useState(false);
+
+    const handleSelectCoupon = async (selectedCode) => {
+        await onApplyCoupon(selectedCode);
+        setIsCouponsModalOpen(false);
+    };
+
     if (loading) {
         return (
             <div className="border border-gray-200 p-6">
@@ -75,9 +86,26 @@ const OrderSummary = ({
 
             {/* Coupon Section */}
             <div>
-                <h3 className="mb-3 text-xs font-bold uppercase tracking-wider">
-                    Apply Coupon
-                </h3>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider">
+                        Apply Coupon
+                    </h3>
+
+                    <button
+                        type="button"
+                        onClick={() => setIsCouponsModalOpen(true)}
+                        disabled={
+                            couponLoading ||
+                            placingOrder ||
+                            paymentInProgress ||
+                            verifyingPayment
+                        }
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-600 underline underline-offset-4 transition-colors hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <TicketPercent className="h-3.5 w-3.5" />
+                        View Available Coupons
+                    </button>
+                </div>
 
                 <div className="flex gap-2">
                     <input
@@ -183,6 +211,18 @@ const OrderSummary = ({
                                 : "Place Order"}
                 </button>
             </div>
+
+            <AvailableCouponsModal
+                isOpen={isCouponsModalOpen}
+                onClose={() => {
+                    if (!couponLoading) {
+                        setIsCouponsModalOpen(false);
+                    }
+                }}
+                onSelectCoupon={handleSelectCoupon}
+                appliedCoupon={appliedCoupon}
+                applying={couponLoading}
+            />
         </div>
     );
 };

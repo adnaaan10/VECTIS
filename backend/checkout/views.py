@@ -5,9 +5,13 @@ from rest_framework.response import Response
 from .serializers import (
     CheckoutSummarySerializer,
     CheckoutResponseSerializer,
+    AvailableCouponsResponseSerializer,
 )
 
-from .services import get_checkout_summary
+from .services import (
+    get_checkout_summary,
+    get_available_coupons,
+)
 
 
 class CheckoutSummaryView(APIView):
@@ -42,6 +46,21 @@ class CheckoutSummaryView(APIView):
 
         response_serializer = CheckoutResponseSerializer(
             instance=response_data
+        )
+
+        return Response(response_serializer.data)
+
+
+class AvailableCouponsView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        available_coupons_data = get_available_coupons(user=request.user)
+
+        response_serializer = AvailableCouponsResponseSerializer(
+            instance=available_coupons_data
         )
 
         return Response(response_serializer.data)

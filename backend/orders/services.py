@@ -668,7 +668,6 @@ def _refund_cancelled_order_to_wallet(
     idempotency_key,
     order_item=None,
     description="",
-    mark_fully_refunded=False,
 ):
     """
     Credit an eligible cancellation refund to the customer's wallet up to the
@@ -689,22 +688,22 @@ def _refund_cancelled_order_to_wallet(
         return None
 
     normalized_requested = Decimal("0.00")
-    if not mark_fully_refunded:
-        normalized_requested = (
-            Decimal("0.00")
-            if requested_amount is None
-            else Decimal(str(requested_amount))
-        )
-        if normalized_requested <= Decimal("0.00"):
-            return None
+    normalized_requested = (
+        Decimal("0.00")
+        if requested_amount is None
+        else Decimal(str(requested_amount))
+    )
+    if normalized_requested <= Decimal("0.00"):
+        return None
 
+    shipping_charge = Order.objects.get(id=order.id).shipping_charge
     successful_paid = (
-        Payment.objects
+        (Payment.objects
         .filter(
             order=order,
             status=Payment.PaymentStatus.SUCCESS,
         )
-        .aggregate(total=Sum("amount"))["total"]
+        .aggregate(total=Sum("amount"))["total"]) - shipping_charge
         or Decimal("0.00")
     )
     if successful_paid <= Decimal("0.00"):
@@ -727,11 +726,10 @@ def _refund_cancelled_order_to_wallet(
     )
 
     remaining_cap = max(Decimal("0.00"), successful_paid - already_refunded)
-    refund_amount = (
-        remaining_cap
-        if mark_fully_refunded
-        else min(normalized_requested, remaining_cap)
-    )
+    refund_amount = min(normalized_requested, remaining_cap)
+
+    print("#####",refund_amount,remaining_cap,successful_paid)
+    
     wallet_tx = None
     if refund_amount > Decimal("0.00"):
         _, wallet_tx, _ = credit_wallet(
@@ -743,14 +741,15 @@ def _refund_cancelled_order_to_wallet(
             order_item=order_item,
             description=description,
         )
-    elif not (mark_fully_refunded and remaining_cap == Decimal("0.00")):
+    elif not (remaining_cap == Decimal("0.00")):
         return None
 
     target_payment_status = (
         Order.PaymentStatus.REFUNDED
-        if mark_fully_refunded and refund_amount >= remaining_cap
+        if refund_amount == remaining_cap
         else Order.PaymentStatus.PARTIALLY_REFUNDED
     )
+    print("#######target_staus",target_payment_status,refund_amount,remaining_cap)
     if order.payment_status != target_payment_status:
         order.payment_status = target_payment_status
         order.save(update_fields=["payment_status", "updated_at"])

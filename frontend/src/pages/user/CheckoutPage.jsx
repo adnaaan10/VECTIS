@@ -119,8 +119,10 @@ const CheckoutPage = () => {
     }, [])
 
 
-    const handleApplyCoupon = async () => {
-        const trimmedCode = couponCode.trim().toUpperCase();
+    const handleApplyCoupon = async (codeOverride = null) => {
+        const rawCode =
+            typeof codeOverride === "string" ? codeOverride : couponCode;
+        const trimmedCode = rawCode.trim().toUpperCase();
 
         if (!trimmedCode) {
             setCouponError("Please enter a coupon code.");
@@ -130,6 +132,10 @@ const CheckoutPage = () => {
         if (!selectedAddressId) {
             setCouponError("Please select a delivery address.");
             return;
+        }
+
+        if (typeof codeOverride === "string") {
+            setCouponCode(trimmedCode);
         }
 
         try {

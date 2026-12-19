@@ -19,8 +19,18 @@ const getCheckoutSummary = async (addressId, couponCode = null) => {
     return response.data;
 };
 
+const getAvailableCoupons = async ({ signal } = {}) => {
+    const response = await api.get(
+        `${BASE_URL}coupons/`,
+        { signal }
+    );
+
+    return response.data;
+};
+
 const checkoutService = {
     getCheckoutSummary,
+    getAvailableCoupons,
 };
 
 export default checkoutService;
