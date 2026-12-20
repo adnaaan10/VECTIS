@@ -69,9 +69,9 @@ const ProductTable = ({
                                 <div className="flex items-center gap-3">
                                     {/* Product image */}
                                     <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-gray-200 bg-gray-50">
-                                        {product.primary_image_url ? (
+                                        {product.primary_image ? (
                                             <img
-                                                src={product.primary_image_url}
+                                                src={product.primary_image}
                                                 alt={product.name}
                                                 className="h-full w-full object-contain"
                                             />

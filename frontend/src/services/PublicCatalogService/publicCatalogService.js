@@ -19,3 +19,8 @@ export const getPublicProductById = async (productId) => {
     const response = await api.get(`/products/${productId}/`);
     return response.data;
 };
+
+export const getFeaturedProducts = async () => {
+  const response = await api.get("/products/featured/");
+  return response.data;
+};

@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
 import ProductCard from "../common/ProductCard";
-import { getPublicProducts } from "../../services/PublicCatalogService/publicCatalogService";
+import { getFeaturedProducts } from "../../services/PublicCatalogService/publicCatalogService";
 
 const FeaturedBoots = () => {
   const [products, setProducts] = useState([]);
@@ -10,12 +10,8 @@ const FeaturedBoots = () => {
   useEffect(() => {
     const fetchFeaturedProducts = async () => {
       try {
-        const data = await getPublicProducts();
-        const featuredProducts = data.results.filter(
-          (product) => product.is_featured
-        );
-
-        setProducts(featuredProducts.slice(0, 4));
+        const data = await getFeaturedProducts();
+        setProducts(data);
       } catch (error) {
         console.error("Failed to load featured products:", error);
       } finally {

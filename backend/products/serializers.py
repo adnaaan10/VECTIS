@@ -23,6 +23,8 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    primary_image = serializers.SerializerMethodField()
+
     class Meta:
         model = Product
         fields = [
@@ -44,6 +46,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "is_deleted",
             "created_at",
             "updated_at",
+            "primary_image"
         ]
         read_only_fields = [
             "id",
@@ -52,6 +55,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "is_deleted",
             "created_at",
             "updated_at",
+            "primary_image",
         ]
 
 
@@ -127,6 +131,17 @@ class ProductSerializer(serializers.ModelSerializer):
 
 
         return attrs
+
+    def get_primary_image(self, obj):
+        for colour in obj.colours.all():
+            for image in colour.images.all():
+                if image.is_primary:
+                    return cloudinary.utils.cloudinary_url(
+                        image.image_public_id,
+                        secure=True
+                    )[0]
+
+        return None
 
 
 
@@ -620,3 +635,23 @@ class PublicProductSerializer(serializers.ModelSerializer):
                     )[0]
 
         return None
+
+
+
+class FeaturedProductSerializer(PublicProductSerializer):
+
+    class Meta(PublicProductSerializer.Meta):
+        fields =[
+            "id",
+            "name",
+            "brand_name",
+            "model",
+            "regular_price",
+            "selling_price",
+            "discount_percentage",
+            "is_featured",
+            "primary_image",
+        ]
+
+
+    

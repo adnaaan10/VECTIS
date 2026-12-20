@@ -1,10 +1,12 @@
 from rest_framework.routers import DefaultRouter
+from django.urls import path
 from .views import (ProductViewSet,
                     ProductCategoryViewSet,
                     ProductColourViewSet,
                     ProductColourImageViewSet,
                     ProductVariantViewSet,
                     PublicProductViewSet,
+                    FeaturedProductView
                     )
 
 router = DefaultRouter()
@@ -47,4 +49,6 @@ router.register(
     basename="public-product"
 )
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("products/featured/",FeaturedProductView.as_view(),name="featured-product"),
+] + router.urls

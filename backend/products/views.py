@@ -1,4 +1,4 @@
-from rest_framework import viewsets,mixins
+from rest_framework import viewsets,mixins,generics
 from rest_framework.permissions import IsAdminUser,AllowAny
 from rest_framework.filters import SearchFilter, OrderingFilter
 
@@ -33,6 +33,7 @@ from .serializers import (ProductSerializer,
                           ProductVariantSerializer,
                           ProductVariantBulkCreateSerializer,
                           PublicProductSerializer,
+                          FeaturedProductSerializer,
                           )
 
 
@@ -88,10 +89,15 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
 
+        primary_images=ProductColourImage.objects.filter(is_primary=True)
+
         return Product.objects.select_related(
             "brand"
         ).filter(
             is_deleted=False
+        ).prefetch_related(
+            "colours",
+            Prefetch("colours__images",queryset=primary_images)
         )
 
 
@@ -1180,3 +1186,25 @@ class PublicProductViewSet(viewsets.ReadOnlyModelViewSet):
             )
 
         return queryset.distinct()
+
+
+class FeaturedProductView(generics.ListAPIView):
+
+    serializer_class = FeaturedProductSerializer
+
+    ordering = ["-created_at"]
+
+    def get_queryset(self):
+
+        active_images=ProductColourImage.objects.filter(is_primary=True)
+
+        queryset = Product.objects.filter(
+            is_featured = True,
+            status=Product.Status.ACTIVE,
+            is_deleted=False
+        ).prefetch_related(
+            "colours",
+            Prefetch("colours__images",queryset=active_images)
+        )
+
+        return queryset[:4]
