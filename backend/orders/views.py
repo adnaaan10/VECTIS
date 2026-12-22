@@ -675,6 +675,10 @@ class RazorpayPaymentFailureView(APIView):
             )
 
         except (BadRequestError, GatewayError, ServerError):
+            logger.exception(
+                "Razorpay payment failure synchronization failed for order %s",
+                order_id,
+            )
             return Response(
                 {
                     "message": "Unable to verify payment status with Razorpay."
@@ -683,18 +687,13 @@ class RazorpayPaymentFailureView(APIView):
             )
 
         except requests.RequestException:
+            logger.exception(
+                "Razorpay network error during payment failure synchronization for order %s",
+                order_id,
+            )
             return Response(
                 {
                     "message": "Razorpay is temporarily unavailable."
                 },
                 status=status.HTTP_502_BAD_GATEWAY,
             )
-
-        return Response(
-            {
-                "message": "Payment failure synchronized successfully.",
-                "order_id": str(order.id),
-                "payment_status": order.payment_status,
-            },
-            status=status.HTTP_200_OK,
-        )

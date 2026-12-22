@@ -583,8 +583,7 @@ class UserAvatarView(APIView):
 
                 if result and result.get("result") not in ["ok", "not found"]:
                     logger.warning(
-                        "Old avatar deletion was not confirmed: %s",
-                        old_public_id
+                        "Old avatar deletion was not confirmed."
                     )
 
             except Exception:
@@ -635,8 +634,7 @@ class UserAvatarView(APIView):
 
             if result and result.get("result") not in ["ok", "not found"]:
                 logger.warning(
-                    "Avatar deletion from Cloudinary was not confirmed: %s",
-                    old_public_id
+                    "Avatar deletion from Cloudinary was not confirmed."
                 )
 
         except Exception:
@@ -981,6 +979,8 @@ class ChangeEmailView(APIView):
             )
 
         except Exception:
+            logger.exception("Email change request failed.")
+
             return Response(
                 {
                     "message": "Unable to send verification OTP. Please try again."
@@ -1130,6 +1130,8 @@ class ResendChangeEmailOTPView(APIView):
             )
 
         except Exception:
+            logger.exception("Change-email OTP resend failed.")
+            
             return Response(
                 {
                     "message": "Unable to resend OTP. Please try again."

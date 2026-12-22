@@ -114,8 +114,7 @@ def _cleanup_uploaded_image(uploaded_image):
         delete_image(public_id)
     except Exception:
         logger.exception(
-            "Failed to clean up uploaded return image: %s",
-            public_id,
+            "Failed to clean up uploaded return image."
         )
 
 

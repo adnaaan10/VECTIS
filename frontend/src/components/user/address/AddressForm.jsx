@@ -19,6 +19,8 @@ const AddressForm = ({
   onSubmit,
   onCancel,
   submitting = false,
+  errors = {},
+  onClearError,
 }) => {
   const [formData, setFormData] = useState(initialFormData);
 
@@ -45,9 +47,11 @@ const AddressForm = ({
     const { name, value } = e.target;
 
     setFormData((prev) => ({
-      ...prev,
-      [name]: value,
+        ...prev,
+        [name]: value,
     }));
+
+    onClearError?.(name);
   };
 
   const handleSubmit = (e) => {
@@ -55,17 +59,40 @@ const AddressForm = ({
     onSubmit(formData);
   };
 
-  const inputClass =
-    "w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-black focus:ring-1 focus:ring-black";
+  const getFieldError = (field) => {
+    const error = errors?.[field];
 
-  const labelClass =
-    "mb-2 block text-sm font-medium text-gray-700";
+    if (!error) return null;
+
+    return Array.isArray(error) ? error[0] : error;
+  };
+
+  const inputClass = (field) =>
+    `w-full rounded-lg border px-4 py-3 text-sm outline-none transition focus:ring-1 ${
+      getFieldError(field)
+        ? "border-red-500 focus:border-red-500 focus:ring-red-500"
+        : "border-gray-300 focus:border-black focus:ring-black"
+    }`;
+
+  const labelClass = "mb-2 block text-sm font-medium text-gray-700";
+
+  const renderError = (field) => {
+    const error = getFieldError(field);
+
+    if (!error) return null;
+
+    return (
+      <p className="mt-1 text-sm text-red-600">
+        {error}
+      </p>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-
       <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl sm:p-8">
 
+        {/* Header */}
         <div className="mb-6 flex items-start justify-between">
           <div>
             <h2 className="text-xl font-bold text-gray-900">
@@ -88,6 +115,20 @@ const AddressForm = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
+
+          {/* Non-field errors */}
+          {getFieldError("non_field_errors") && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+              {getFieldError("non_field_errors")}
+            </div>
+          )}
+
+          {/* General errors */}
+          {getFieldError("detail") && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+              {getFieldError("detail")}
+            </div>
+          )}
 
           {/* Address type */}
           <div>
@@ -116,110 +157,133 @@ const AddressForm = ({
                 </button>
               ))}
             </div>
+
+            {renderError("address_type")}
           </div>
 
           {/* Full name and phone */}
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
               <label className={labelClass}>Full Name *</label>
+
               <input
                 type="text"
                 name="full_name"
                 value={formData.full_name}
                 onChange={handleChange}
-                className={inputClass}
+                className={inputClass("full_name")}
                 placeholder="Enter full name"
                 maxLength={100}
                 required
               />
+
+              {renderError("full_name")}
             </div>
 
             <div>
               <label className={labelClass}>Phone Number *</label>
+
               <input
                 type="tel"
                 name="phone"
                 value={formData.phone}
                 onChange={handleChange}
-                className={inputClass}
+                className={inputClass("phone")}
                 placeholder="10-digit mobile number"
                 maxLength={10}
                 inputMode="numeric"
                 pattern="[6-9][0-9]{9}"
                 required
               />
+
+              {renderError("phone")}
             </div>
           </div>
 
           {/* Address lines */}
           <div>
             <label className={labelClass}>Address Line 1 *</label>
+
             <input
               type="text"
               name="address_line_1"
               value={formData.address_line_1}
               onChange={handleChange}
-              className={inputClass}
+              className={inputClass("address_line_1")}
               placeholder="House number, building, street"
               maxLength={255}
               required
             />
+
+            {renderError("address_line_1")}
           </div>
 
           <div>
             <label className={labelClass}>Address Line 2</label>
+
             <input
               type="text"
               name="address_line_2"
               value={formData.address_line_2}
               onChange={handleChange}
-              className={inputClass}
+              className={inputClass("address_line_2")}
               placeholder="Area, locality (optional)"
               maxLength={255}
             />
+
+            {renderError("address_line_2")}
           </div>
 
           <div>
             <label className={labelClass}>Landmark</label>
+
             <input
               type="text"
               name="landmark"
               value={formData.landmark}
               onChange={handleChange}
-              className={inputClass}
+              className={inputClass("landmark")}
               placeholder="Nearby landmark (optional)"
               maxLength={150}
             />
+
+            {renderError("landmark")}
           </div>
 
           {/* City and state */}
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
               <label className={labelClass}>City *</label>
+
               <input
                 type="text"
                 name="city"
                 value={formData.city}
                 onChange={handleChange}
-                className={inputClass}
+                className={inputClass("city")}
                 placeholder="Enter city"
                 maxLength={100}
                 required
               />
+
+              {renderError("city")}
             </div>
 
             <div>
               <label className={labelClass}>State *</label>
+
               <input
                 type="text"
                 name="state"
                 value={formData.state}
                 onChange={handleChange}
-                className={inputClass}
+                className={inputClass("state")}
                 placeholder="Enter state"
                 maxLength={100}
                 required
               />
+
+              {renderError("state")}
             </div>
           </div>
 
@@ -227,30 +291,36 @@ const AddressForm = ({
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
               <label className={labelClass}>PIN Code *</label>
+
               <input
                 type="text"
                 name="postal_code"
                 value={formData.postal_code}
                 onChange={handleChange}
-                className={inputClass}
+                className={inputClass("postal_code")}
                 placeholder="6-digit PIN code"
                 maxLength={6}
                 inputMode="numeric"
                 pattern="[0-9]{6}"
                 required
               />
+
+              {renderError("postal_code")}
             </div>
 
             <div>
               <label className={labelClass}>Country *</label>
+
               <input
                 type="text"
                 name="country"
                 value={formData.country}
                 onChange={handleChange}
-                className={inputClass}
+                className={inputClass("country")}
                 required
               />
+
+              {renderError("country")}
             </div>
           </div>
 

@@ -660,6 +660,7 @@ def update_order_status(order_id, new_status,cancellation_reason=None):
     return order
 
 
+
 def _refund_cancelled_order_to_wallet(
     order,
     *,
@@ -668,6 +669,7 @@ def _refund_cancelled_order_to_wallet(
     idempotency_key,
     order_item=None,
     description="",
+    mark_fully_refunded=False,
 ):
     """
     Credit an eligible cancellation refund to the customer's wallet up to the
@@ -687,75 +689,111 @@ def _refund_cancelled_order_to_wallet(
     }:
         return None
 
-    normalized_requested = Decimal("0.00")
     normalized_requested = (
         Decimal("0.00")
         if requested_amount is None
         else Decimal(str(requested_amount))
     )
+
     if normalized_requested <= Decimal("0.00"):
         return None
 
-    shipping_charge = Order.objects.get(id=order.id).shipping_charge
     successful_paid = (
-        (Payment.objects
+        Payment.objects
         .filter(
             order=order,
             status=Payment.PaymentStatus.SUCCESS,
         )
-        .aggregate(total=Sum("amount"))["total"]) - shipping_charge
+        .aggregate(total=Sum("amount"))["total"]
         or Decimal("0.00")
     )
+
     if successful_paid <= Decimal("0.00"):
         logger.warning(
-            "Skipping wallet refund for order %s (%s): no successful Payment record found for payment_status=%s.",
+            "Skipping wallet refund for order %s (%s): "
+            "no successful Payment record found.",
             order.order_number,
             order.id,
-            order.payment_status,
         )
         return None
+
+    eligible_paid = successful_paid
+
+    if not mark_fully_refunded:
+        eligible_paid = max(
+            Decimal("0.00"),
+            successful_paid - (order.shipping_charge or Decimal("0.00")),
+        )
+
+    refund_sources = [
+        WalletTransaction.TransactionSource.ORDER_CANCELLATION_REFUND,
+        WalletTransaction.TransactionSource.ITEM_CANCELLATION_REFUND,
+        WalletTransaction.TransactionSource.RETURN_REFUND,
+    ]
 
     already_refunded = (
         WalletTransaction.objects
         .filter(
             order=order,
             transaction_type=WalletTransaction.TransactionType.CREDIT,
+            source__in=refund_sources,
         )
         .aggregate(total=Sum("amount"))["total"]
         or Decimal("0.00")
     )
 
-    remaining_cap = max(Decimal("0.00"), successful_paid - already_refunded)
+    # Check whether this exact idempotency key was already used.
+    existing_tx = WalletTransaction.objects.filter(
+        idempotency_key=idempotency_key
+    ).first()
+
+    # Exclude the existing transaction when calculating the refund
+    # amount that was originally eligible for this idempotency key.
+    previous_refunds = already_refunded
+
+    if existing_tx is not None:
+        previous_refunds -= existing_tx.amount
+
+    remaining_cap = max(
+        Decimal("0.00"),
+        eligible_paid - previous_refunds,
+    )
+
     refund_amount = min(normalized_requested, remaining_cap)
 
-    print("#####",refund_amount,remaining_cap,successful_paid)
-    
-    wallet_tx = None
-    if refund_amount > Decimal("0.00"):
-        _, wallet_tx, _ = credit_wallet(
-            user=order.user,
-            amount=refund_amount,
-            source=source,
-            idempotency_key=idempotency_key,
-            order=order,
-            order_item=order_item,
-            description=description,
-        )
-    elif not (remaining_cap == Decimal("0.00")):
+    if refund_amount <= Decimal("0.00"):
         return None
 
-    target_payment_status = (
-        Order.PaymentStatus.REFUNDED
-        if refund_amount == remaining_cap
-        else Order.PaymentStatus.PARTIALLY_REFUNDED
+    _, wallet_tx, created = credit_wallet(
+        user=order.user,
+        amount=refund_amount,
+        source=source,
+        idempotency_key=idempotency_key,
+        order=order,
+        order_item=order_item,
+        description=description,
     )
-    print("#######target_staus",target_payment_status,refund_amount,remaining_cap)
+
+    # A replay must not add the existing transaction to the refund
+    # total a second time.
+    if created:
+        total_refunded = already_refunded + refund_amount
+    else:
+        total_refunded = already_refunded
+
+    if (
+        mark_fully_refunded
+        and total_refunded >= eligible_paid
+    ):
+        target_payment_status = Order.PaymentStatus.REFUNDED
+    else:
+        target_payment_status = Order.PaymentStatus.PARTIALLY_REFUNDED
+
     if order.payment_status != target_payment_status:
         order.payment_status = target_payment_status
         order.save(update_fields=["payment_status", "updated_at"])
 
     return wallet_tx
-
 
 
 @transaction.atomic
@@ -1102,9 +1140,28 @@ def cancel_order_item(user,order_id, item_id, cancellation_reason=None):
         )
 
     else:
-        # Recalculate amounts for the remaining items.
+        # Preserve the original shipping charge for remaining items.
         previous_total = order.total_amount
+        original_shipping_charge = order.shipping_charge
+
+        # Recalculate subtotal and coupon discount.
         recalculate_order_amounts(order)
+
+        # Restore the original shipping charge.
+        order.shipping_charge = original_shipping_charge
+
+        # Recalculate the final order total.
+        order.total_amount = (
+            order.subtotal
+            + order.shipping_charge
+            - order.discount_amount
+        )
+
+        order.save(update_fields=[
+            "shipping_charge",
+            "total_amount",
+            "updated_at",
+        ])
 
         if order.total_amount != previous_total:
             _invalidate_pending_razorpay_payments(
@@ -1347,6 +1404,11 @@ def create_razorpay_order(order, payment):
             "payment": "Razorpay payment amount must be greater than zero."
         })
 
+    if payment.amount != order.total_amount:
+        raise ValidationError({
+            "payment": "Payment amount does not match the current order total. Please retry payment."
+        })
+
     amount_in_paise = int(payment.amount * 100)
 
     existing_orders = razorpay_client.order.all(
@@ -1378,11 +1440,6 @@ def create_razorpay_order(order, payment):
                 "Multiple Razorpay orders found for this payment. "
                 "Manual reconciliation is required."
             )
-        })
-
-    if len(matching_orders) > 1:
-        raise ValidationError({
-            "payment": "Multiple Razorpay orders found for this payment. Manual reconciliation is required."
         })
 
     if matching_orders:

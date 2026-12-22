@@ -34,6 +34,8 @@ const AddressPage = () => {
     const [deleteDialogOpen,setDeleteDialogOpen] = useState(false);
     const [deleting,setDeleting] = useState(false);
 
+    const [formErrors, setFormErrors] = useState({});
+
 
     // Fetch addresses
     const fetchAddresses = useCallback(async () => {
@@ -64,6 +66,7 @@ const AddressPage = () => {
     // Open add address form
     const handleAddAddress = () => {
         setSelectedAddress(null);
+        setFormErrors({});
         setError("");
         setSuccess("");
         setIsFormOpen(true);
@@ -73,6 +76,7 @@ const AddressPage = () => {
     // Open edit address form
     const handleEdit = (address) => {
         setSelectedAddress(address);
+        setFormErrors({});
         setError("");
         setSuccess("");
         setIsFormOpen(true);
@@ -85,14 +89,17 @@ const AddressPage = () => {
 
         setIsFormOpen(false);
         setSelectedAddress(null);
+        setFormErrors({});
     };
 
 
     // Create or update address
+    
     const handleSaveAddress = async (formData) => {
         try {
             setSubmitting(true);
             setError("");
+            setFormErrors({});
             setSuccess("");
 
             if (selectedAddress) {
@@ -105,16 +112,28 @@ const AddressPage = () => {
 
             setIsFormOpen(false);
             setSelectedAddress(null);
+            setFormErrors({});
 
             await fetchAddresses();
 
         } catch (err) {
-            setError(
-                extractErrorMessage(
-                    err,
-                    "Something went wrong. Please try again."
-                )
-            );
+            const responseData = err.response?.data;
+
+            if (
+                responseData &&
+                typeof responseData === "object" &&
+                !Array.isArray(responseData)
+            ) {
+                setFormErrors(responseData);
+            } else {
+                setError(
+                    extractErrorMessage(
+                        err,
+                        "Something went wrong. Please try again."
+                    )
+                );
+            }
+
         } finally {
             setSubmitting(false);
         }
@@ -268,6 +287,13 @@ const AddressPage = () => {
                     onSubmit={handleSaveAddress}
                     onCancel={handleCloseForm}
                     submitting={submitting}
+                    errors={formErrors}
+                    onClearError={(field) => {
+                        setFormErrors((prev) => ({
+                            ...prev,
+                            [field]: undefined,
+                        }));
+                    }}
                 />
             )}
 

@@ -425,27 +425,20 @@ class AddressSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
-    def validate_phone(self, value):
-        value = value.strip()
-
-        if not value.isdigit() or len(value) != 10:
-            raise serializers.ValidationError(
-                "Enter a valid 10-digit phone number."
-            )
-
-        if value[0] not in "6789":
-            raise serializers.ValidationError(
-                "Enter a valid Indian mobile number."
-            )
-
-        return value
-
+    def validate_phone(self,value):
+             value = value.strip()
+             if not re.fullmatch(r"[6-9]\d{9}", value):
+                raise serializers.ValidationError(
+                    "Enter a valid 10-digit Indian mobile number."
+                )
+             return value
+    
     def validate_postal_code(self, value):
         value = value.strip()
 
-        if not value.isdigit() or len(value) != 6:
+        if not re.match(r"^[1-9][0-9]{5}$",value):
             raise serializers.ValidationError(
-                "Enter a valid 6-digit Indian PIN code."
+                "Pincode must be exactly 6 digits and cannot start with 0."
             )
 
         return value

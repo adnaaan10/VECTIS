@@ -1,10 +1,13 @@
 
+import logging
+
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from orders.models import Order
 from orders.services import expire_unpaid_razorpay_order
 
+logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
     help = "Expire unpaid Razorpay orders and release reserved stock."
@@ -38,11 +41,10 @@ class Command(BaseCommand):
                 if expired:
                     expired_count += 1
 
-            except Exception as exc:
-                self.stderr.write(
-                    self.style.ERROR(
-                        f"Failed to expire order {order_id}: {exc}"
-                    )
+            except Exception:
+                logger.exception(
+                    "Failed to expire Razorpay order %s.",
+                    order_id,
                 )
 
         self.stdout.write(
