@@ -285,6 +285,12 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # Redirect HTTP requests to HTTPS in production.
 SECURE_SSL_REDIRECT = not DEBUG
 
+
+# Enable HTTP Strict Transport Security in production.
+SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+SECURE_HSTS_PRELOAD = False
+
 # Secure session and CSRF cookies in production.
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
