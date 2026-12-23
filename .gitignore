@@ -25,3 +25,6 @@ dist/
 Thumbs.db
 
 AGENTS.md
+
+# Database backups
+vectis_backup.dump

@@ -1190,6 +1190,8 @@ class PublicProductViewSet(viewsets.ReadOnlyModelViewSet):
 
 class FeaturedProductView(generics.ListAPIView):
 
+    permission_classes = [AllowAny]
+
     serializer_class = FeaturedProductSerializer
 
     ordering = ["-created_at"]
