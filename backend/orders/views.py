@@ -697,3 +697,12 @@ class RazorpayPaymentFailureView(APIView):
                 },
                 status=status.HTTP_502_BAD_GATEWAY,
             )
+        
+        return Response(
+            {
+                "message": "Payment failure status synchronized successfully.",
+                "order_id": str(order.id),
+                "payment_status": order.payment_status,
+            },
+            status=status.HTTP_200_OK,
+        )
