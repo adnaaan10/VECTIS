@@ -3,19 +3,13 @@ import { Link } from "react-router-dom";
 const shopLinks = [
   { label: "All Football Boots", to: "/boots" },
   { label: "New Arrivals", to: "/new-arrivals" },
-  { label: "FG Boots", to: "/boots?surface=FG" },
-  { label: "AG Boots", to: "/boots?surface=AG" },
-  { label: "SG Boots", to: "/boots?surface=SG" },
-  { label: "Turf Boots", to: "/boots?surface=TF" },
-  { label: "Indoor Court Boots", to: "/boots?surface=IC" },
 ];
 
 const accountLinks = [
-  { label: "My Profile", to: "/account" },
-  { label: "Active Bags", to: "/account/bags" },
-  { label: "Saved Items", to: "/account/saved" },
-  { label: "Order History", to: "/account/orders" },
-  { label: "Customer Support", to: "/support" },
+  { label: "My Profile", to: "/account/profile" },
+  { label: "My Cart", to: "/cart" },
+  { label: "My Wishlist", to: "/wishlist" },
+  { label: "My Orders", to: "/account/orders" },
 ];
 
 const Footer = () => (

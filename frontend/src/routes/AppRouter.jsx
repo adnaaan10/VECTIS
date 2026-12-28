@@ -41,10 +41,12 @@ import MyOrdersPage from "../pages/user/MyOrdersPage";
 import OrderDetailsPage from "../pages/user/OrderDetailsPage";
 import MyReturnsPage from "../pages/user/MyReturnsPage";
 import MyWalletPage from "../pages/user/MyWalletPage";
+import ScrollToTop from "../components/common/ScrollToTop";
 
 function AppRouter() {
     return (
         <BrowserRouter>
+            <ScrollToTop/>
             <Routes>
                 {/* Authentication routes */}
                 <Route path="/login" element={<LoginPage />} />

@@ -100,8 +100,8 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         # General API limits
-        "anon": "30/minute",
-        "user": "100/minute",
+        "anon": "120/minute",
+        "user": "180/minute",
 
         # Authentication limits
         "login": "5/minute",
