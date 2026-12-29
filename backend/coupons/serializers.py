@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Coupon
+from .models import Coupon,MAX_COUPON_DISCOUNT_PERCENTAGE
 
 class CouponAdminSerializer(serializers.ModelSerializer):
     class Meta:
@@ -119,9 +119,9 @@ class CouponAdminSerializer(serializers.ModelSerializer):
                 getattr(self.instance, "discount_value", None)
             )
 
-            if discount_value is not None and discount_value > 100:
+            if discount_value is not None and discount_value > MAX_COUPON_DISCOUNT_PERCENTAGE:
                 errors["discount_value"] = (
-                    "Percentage discount cannot exceed 100."
+                    f"Percentage discount cannot exceed {MAX_COUPON_DISCOUNT_PERCENTAGE}%."
                 )
 
         elif discount_type == Coupon.CouponMethod.FIXED:

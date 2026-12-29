@@ -5,6 +5,7 @@ from django.db.models.functions import Lower
 from django.core.exceptions import ValidationError
 
 
+MAX_COUPON_DISCOUNT_PERCENTAGE = 80
 
 class Coupon(models.Model):
 
@@ -75,7 +76,7 @@ class Coupon(models.Model):
             models.CheckConstraint(
                 condition=(
                     ~Q(discount_type="PERCENTAGE")
-                    | Q(discount_value__lte=100)
+                    | Q(discount_value__lte=MAX_COUPON_DISCOUNT_PERCENTAGE)
                 ),
                 name="coupon_percentage_max_100"
             ),
