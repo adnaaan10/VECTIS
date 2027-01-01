@@ -130,37 +130,5 @@ class Coupon(models.Model):
         super().save(*args, **kwargs)
 
 
-    
-    def clean(self):
-        errors = {}
-
-        if self.code and not self.code.strip():
-            errors["code"] = "Coupon code cannot be empty."
-
-        if self.discount_type == self.CouponMethod.PERCENTAGE:
-            if self.maximum_discount is not None and self.maximum_discount <= 0:
-                errors["maximum_discount"] = (
-                    "Maximum discount must be greater than zero."
-                )
-
-        elif self.discount_type == self.CouponMethod.FIXED:
-            if self.maximum_discount is not None:
-                errors["maximum_discount"] = (
-                    "Maximum discount is only applicable to percentage coupons."
-                )
-
-        if (
-            self.start_date
-            and self.expiry_date
-            and self.expiry_date < self.start_date
-        ):
-            errors["expiry_date"] = (
-                "Expiry date must be after or equal to the start date."
-            )
-
-        if errors:
-            raise ValidationError(errors)
-
-
     def __str__(self):
         return self.code
