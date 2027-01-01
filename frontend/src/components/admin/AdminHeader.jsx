@@ -95,21 +95,6 @@ const AdminHeader = ({ onMenuClick }) => {
                     <Menu className="h-5 w-5" />
                 </button>
 
-
-                {/* Global search placeholder */}
-                <div className="relative hidden md:block">
-
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-
-                    <input
-                        type="text"
-                        placeholder="Search products, orders, customers..."
-                        aria-label="Global search"
-                        className="w-72 rounded-sm border border-gray-300 py-2 pl-9 pr-3 text-sm focus:border-black focus:outline-none"
-                    />
-
-                </div>
-
             </div>
 
 
