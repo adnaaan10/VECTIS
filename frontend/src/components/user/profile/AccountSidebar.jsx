@@ -2,6 +2,7 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import {
     UserRound,
+    LayoutDashboard,
     MapPin,
     Package,
     RotateCcw,
@@ -18,6 +19,12 @@ const navigationItems = [
         label: "My Profile",
         path: "/account/profile",
         icon: UserRound,
+    },
+    {
+        label:"Admin Dashboard",
+        path:"/admin/dashboard",
+        icon:LayoutDashboard,
+        adminOnly:true,
     },
     {
         label: "My Addresses",
@@ -64,6 +71,10 @@ const AccountSidebar = () => {
         }
     };
 
+    const visibleNavigationItems = navigationItems.filter((items)=>
+        !items.adminOnly || user?.role === "ADMIN"
+    )
+
     const initials = `${user?.first_name?.charAt(0) || ""}${user?.last_name?.charAt(0) || ""}`.toUpperCase();
 
     return (
@@ -108,7 +119,7 @@ const AccountSidebar = () => {
             {/* Navigation */}
             <nav className="flex-1">
 
-                {navigationItems.map((item) => {
+                {visibleNavigationItems.map((item) => {
                     const Icon = item.icon;
 
                     return (
